@@ -18,6 +18,9 @@ Released as `services-v2.1.2`. The web portal stays at `web-v2.0.0`.
 ### Changed
 - The API takes a few seconds longer to start: it loads GLiNER2 and imports the LLM provider SDKs before it serves requests. Every API and worker process also builds the NER gazetteer once when it starts.
 
+### Security
+- The services image ships LibreOffice 26.8.3.1 from Debian's security repository, which fixes CVE-2026-63277. The image build's security update could not install it before: the new version needs new dependencies, and the build only upgraded packages already installed.
+
 ## [2.1.1] - 2026-11-17
 
 Released as `services-v2.1.1`. The web portal stays at `web-v2.0.0`.

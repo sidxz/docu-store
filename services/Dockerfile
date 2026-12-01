@@ -55,9 +55,11 @@ COPY interfaces/ interfaces/
 
 # Security fixes published since the cached apt layer above was built. Release
 # and publish builds pass a fresh SECURITY_REFRESH, which re-runs only this
-# layer and the ones after it; the dependency layers stay cached.
+# layer and the ones after it; the dependency layers stay cached. --with-new-pkgs
+# lets a fix that needs new dependencies through (LibreOffice 26.8 did); it
+# still never removes a package.
 ARG SECURITY_REFRESH
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get upgrade -y --with-new-pkgs && rm -rf /var/lib/apt/lists/*
 
 # Fail the build on a LibreOffice older than the October 2026 security batch
 # (DSA-6543-1); base trixie lags trixie-security. Kept late so it never
