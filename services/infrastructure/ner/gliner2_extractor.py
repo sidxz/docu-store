@@ -65,22 +65,21 @@ class GLiNER2Extractor:
             List of ExtractedField with name, value, and score.
 
         """
-        self._ensure_model()
-
         # Parse schema into entity type labels
         labels = [field_def.split("::")[0] for field_def in schema]
 
-        # Run extraction in thread pool (model inference is CPU-bound)
-        loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(
-            None,
-            lambda: self._model.extract_entities(
+        def _run() -> dict:
+            # The first call loads the model: it must happen here, in the
+            # thread, not on the event loop where it would stall the server.
+            self._ensure_model()
+            return self._model.extract_entities(
                 text,
                 labels,
                 threshold=threshold,
                 include_confidence=True,
-            ),
-        )
+            )
+
+        result = await asyncio.to_thread(_run)
 
         # extract_entities returns: {"entities": {"label": [{"text": ..., "confidence": ...}]}}
         entities_by_label = result.get("entities", {})

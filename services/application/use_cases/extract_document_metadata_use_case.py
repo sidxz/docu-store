@@ -151,7 +151,10 @@ class ExtractDocumentMetadataUseCase:
 
             # Load PDF once for font-based title extraction across all pages.
             # render_pdf_key == storage_location for PDFs; the derived PDF for PPTX/DOCX.
-            with self.blob_store.get_file(render_pdf_key(artifact)) as pdf_path:
+            # get_file downloads the whole PDF on enter: do that in a thread.
+            pdf_file = self.blob_store.get_file(render_pdf_key(artifact))
+            pdf_path = await asyncio.to_thread(pdf_file.__enter__)
+            try:
                 for pid in page_ids_to_try:
                     page = self._load_page(pid)
                     if page is None:
@@ -201,6 +204,8 @@ class ExtractDocumentMetadataUseCase:
 
                     if raw.is_complete:
                         break
+            finally:
+                pdf_file.__exit__(None, None, None)
 
             if pages_tried == 0:
                 logger.info("extract_doc_metadata.skip_no_pages", artifact_id=str(artifact_id))

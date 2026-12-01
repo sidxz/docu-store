@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -93,7 +94,10 @@ class ExtractCompoundMentionsUseCase:
             # disturb coordinates a human owns. The render is still written:
             # the overlay and the training export need the image regardless.
             if "compound_mentions" in page.human_corrections:
-                self.cser_service.render_page_only(
+                # CSER is blocking (seconds per page): in a thread, or it freezes
+                # every activity and poller sharing the Temporal worker's loop.
+                await asyncio.to_thread(
+                    self.cser_service.render_page_only,
                     storage_key=render_pdf_key(artifact),
                     page_index=page.index,
                     render_key=render_key,
@@ -112,12 +116,11 @@ class ExtractCompoundMentionsUseCase:
                 page_index=page.index,
             )
 
-            raw_results: list[CserCompoundResult] = (
-                self.cser_service.extract_compounds_from_pdf_page(
-                    storage_key=render_pdf_key(artifact),
-                    page_index=page.index,
-                    render_key=render_key,
-                )
+            raw_results: list[CserCompoundResult] = await asyncio.to_thread(
+                self.cser_service.extract_compounds_from_pdf_page,
+                storage_key=render_pdf_key(artifact),
+                page_index=page.index,
+                render_key=render_key,
             )
 
             compound_mentions = [

@@ -1,3 +1,4 @@
+import asyncio
 import contextlib
 from uuid import UUID
 
@@ -479,7 +480,8 @@ class SearchSimilarPagesUseCase:
                     doc_text = _rerank_doc_text(text, r.metadata)
                     rerank_docs.append(RerankDocument(id=str(r.page_id), text=doc_text))
 
-                reranked = self.reranker.rerank(
+                reranked = await asyncio.to_thread(
+                    self.reranker.rerank,
                     query=request.query_text,
                     documents=rerank_docs,
                     top_k=request.limit,

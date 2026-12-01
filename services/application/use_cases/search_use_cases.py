@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 import structlog
@@ -479,7 +480,8 @@ class HierarchicalSearchUseCase:
                     continue
                 rerank_docs.append(RerankDocument(id=str(r.page_id), text=text))
 
-            reranked = self.reranker.rerank(
+            reranked = await asyncio.to_thread(
+                self.reranker.rerank,
                 query=request.query_text,
                 documents=rerank_docs,
                 # None keeps every candidate that was retrieved and scored.
