@@ -32,6 +32,9 @@ class CserPipelineService(CserService):
         self._pipeline = None
         self._warmed = False
         self._lock = threading.Lock()
+        # One inference at a time: callers run these in threads, and the shared
+        # TF/torch/OCR models are not known to be thread-safe.
+        self._run_lock = threading.Lock()
 
     def _ensure_pipeline_loaded(self) -> None:
         """Lazy-load the ChemPipeline (thread-safe double-check locking)."""
@@ -54,6 +57,12 @@ class CserPipelineService(CserService):
         self._blob_store.put_stream(render_key, buffer, mime_type="image/png")
 
     def extract_compounds_from_pdf_page(
+        self, storage_key: str, page_index: int, render_key: str
+    ) -> list[CserCompoundResult]:
+        with self._run_lock:
+            return self._extract_compounds_from_pdf_page(storage_key, page_index, render_key)
+
+    def _extract_compounds_from_pdf_page(
         self,
         storage_key: str,
         page_index: int,
@@ -109,6 +118,15 @@ class CserPipelineService(CserService):
         logger.info("cser_render_persisted", render_key=render_key, page_index=page_index)
 
     def analyze_boxes(
+        self,
+        render_key: str,
+        structure_bbox: list[float] | None,
+        label_bbox: list[float] | None,
+    ) -> tuple[str | None, str | None]:
+        with self._run_lock:
+            return self._analyze_boxes(render_key, structure_bbox, label_bbox)
+
+    def _analyze_boxes(
         self,
         render_key: str,
         structure_bbox: list[float] | None,

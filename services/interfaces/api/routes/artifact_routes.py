@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Container
 from io import BytesIO
 from pathlib import PurePosixPath
@@ -362,13 +363,13 @@ async def stream_artifact_pdf(
     blob_store = container[BlobStore]
     pdf_key = render_pdf_key(artifact)
 
-    if not blob_store.exists(pdf_key):
+    if not await asyncio.to_thread(blob_store.exists, pdf_key):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="PDF file not found in storage",
         )
 
-    pdf_bytes = blob_store.get_bytes(pdf_key)
+    pdf_bytes = await asyncio.to_thread(blob_store.get_bytes, pdf_key)
     # Always a PDF here — name it .pdf even when the source was .pptx/.docx.
     stem = (
         PurePosixPath(artifact.source_filename).stem

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -92,7 +93,7 @@ class SummarizePageUseCase:
             page_index = page.index + 1  # 1-based for the prompt
 
             image_key = page_image_key(artifact.workspace_id, artifact.id, page.index)
-            image_exists = self.blob_store.exists(image_key)
+            image_exists = await asyncio.to_thread(self.blob_store.exists, image_key)
 
             async with workspace_scope(self.llm_scope, artifact):
                 model_info = await self.llm_client.get_model_info()

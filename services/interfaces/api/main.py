@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import importlib
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -33,6 +34,16 @@ setup_logging()
 
 logger = structlog.get_logger()
 
+# What init_chat_model imports lazily for each provider in model_builder._PROVIDER_MAP.
+_LLM_SDK_MODULES = (
+    "langchain_openai",
+    "langchain_anthropic",
+    "langchain_google_genai",
+    "langchain_ollama",
+    "openai.resources",
+    "anthropic.resources",
+)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -52,9 +63,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
         # Initialize Qdrant collections on startup
         try:
-            from infrastructure.di.container import create_container
+            # The cached container requests use: a separate create_container()
+            # here would warm models no request ever sees, and load them twice.
+            from interfaces.dependencies import get_container
 
-            container = create_container()
+            container = get_container()
 
             from application.ports.vector_store import VectorStore
 
@@ -144,29 +157,45 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             workflow_cache = container[WorkflowStatusCache]
             await workflow_cache.ensure_indexes()
             logger.info("mongodb_workflow_cache_indexes_initialized")
-
-            # Warm up embedding models so first search request is fast
-            from application.ports.embedding_generator import EmbeddingGenerator
-            from application.ports.reranker import Reranker
-            from infrastructure.embeddings.chemberta_generator import (
-                ChemBertaEmbeddingGenerator,
-            )
-
-            generator = container[EmbeddingGenerator]
-            await generator.get_model_info()
-            logger.info("embedding_model_warmed_up")
-
-            chemberta = container[ChemBertaEmbeddingGenerator]
-            await chemberta.get_model_info()
-            logger.info("chemberta_model_warmed_up")
-
-            reranker = container[Reranker]
-            if reranker:
-                reranker._ensure_model_loaded()
-                logger.info("reranker_model_warmed_up")
         except Exception as e:
             logger.warning("qdrant_initialization_failed", error=str(e))
             # Don't fail startup - embedding features will just be unavailable
+
+        # Load every request-path model before serving, so no request pays the
+        # load (up to a minute each). Kept out of the block above: a failed index
+        # step must not skip it. Each model is independent and best-effort.
+        from application.ports.embedding_generator import EmbeddingGenerator
+        from application.ports.reranker import Reranker
+        from application.ports.structured_extractor import StructuredExtractorPort
+        from infrastructure.embeddings.chemberta_generator import ChemBertaEmbeddingGenerator
+
+        warmups = {
+            "embedding": lambda: container[EmbeddingGenerator].get_model_info(),
+            "chemberta": lambda: asyncio.to_thread(
+                container[ChemBertaEmbeddingGenerator]._encode_batch, ["C"]
+            ),
+            # A real extraction, not just the load: the first forward pass does
+            # one-time native setup that can hold the GIL for seconds mid-request.
+            "gliner2": lambda: container[StructuredExtractorPort].extract(
+                "Warm-up text", ["document_title::str::The title"]
+            ),
+            # Not a model: the first chat-model build imports ~1,200 provider SDK
+            # modules (~1 s) on the event loop. Which provider a workspace uses is
+            # only known per request, so import them all here.
+            "llm_sdks": lambda: asyncio.to_thread(
+                lambda: [importlib.import_module(m) for m in _LLM_SDK_MODULES]
+            ),
+        }
+        if settings.reranker_enabled:
+            warmups["reranker"] = lambda: asyncio.to_thread(
+                container[Reranker]._ensure_model_loaded
+            )
+        for model, warm in warmups.items():
+            try:
+                await warm()
+                logger.info("model_warmed_up", model=model)
+            except Exception as e:
+                logger.warning("model_warmup_failed", model=model, error=str(e))
 
         # Ensure heartbeat indexes and start API heartbeat reporter
         from application.dtos.health_dtos import ModelStatus

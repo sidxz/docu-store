@@ -109,7 +109,8 @@ class CrossEncoderReranker(Reranker):
         self._ensure_model_loaded()
 
         pairs = [(query, doc.text) for doc in documents]
-        scores = self._model.predict(pairs)
+        with self._lock:  # one inference at a time; callers run rerank in a thread
+            scores = self._model.predict(pairs)
 
         results: list[RerankResult] = []
         # 0 = scored, 1 = below the floor, 2 = nan. Sorting on this before the

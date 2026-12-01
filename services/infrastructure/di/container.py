@@ -406,14 +406,16 @@ def create_container() -> Container:
     # Register Office→PDF converter (PPTX/DOCX → PDF, so they reuse the PDF pipeline)
     container[OfficeToPdfConverter] = lambda c: LibreOfficeConverter(blob_store=c[BlobStore])
 
-    # Register CSER Service
-    container[CserService] = lambda c: CserPipelineService(blob_store=c[BlobStore])
+    # Register CSER Service — a singleton: it holds the loaded models, so a fresh
+    # instance per resolution would reload them on every request.
+    container[CserService] = CserPipelineService(blob_store=container[BlobStore])
 
     # Register Title Extractor (font-based, PyMuPDF)
     container[TitleExtractorPort] = lambda _: FontTitleExtractor()
 
-    # Register Structured Extractor (GLiNER2 — document metadata)
-    container[StructuredExtractorPort] = lambda _: GLiNER2Extractor(
+    # Register Structured Extractor (GLiNER2 — document metadata) — a singleton:
+    # it holds the loaded model, which chat would otherwise reload per message.
+    container[StructuredExtractorPort] = GLiNER2Extractor(
         model_name=settings.gliner2_model_name,
     )
 
@@ -421,8 +423,10 @@ def create_container() -> Container:
     # from the batch LLM (NER_LLM_*), each field falling back to the llm_* field.
     # A missing key is legal (BYO-key deployments): the adapter fails closed per
     # call. Env base URLs are Ollama URLs — never handed to a cloud provider.
+    # A singleton: building its gazetteer takes ~1 s, and one chat message
+    # resolves it three times. The per-user LLM config is read per call.
     _ner_provider = settings.ner_llm_provider or settings.llm_provider
-    container[NERExtractorPort] = lambda _: StructfloNERExtractor(
+    container[NERExtractorPort] = StructfloNERExtractor(
         model_id=settings.ner_llm_model_name or settings.llm_model_name,
         provider=_ner_provider,
         api_key=settings.ner_llm_api_key or _resolve_api_key(_ner_provider, settings),

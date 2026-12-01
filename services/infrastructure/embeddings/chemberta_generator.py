@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import threading
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
@@ -46,6 +48,7 @@ class ChemBertaEmbeddingGenerator(EmbeddingGenerator):
         self._tokenizer: AutoTokenizer | None = None
         self._model: AutoModel | None = None
         self._torch: torch | None = None
+        self._lock = threading.Lock()
 
     def _ensure_model_loaded(self) -> None:
         """Lazy-load tokenizer and model on first use."""
@@ -81,7 +84,16 @@ class ChemBertaEmbeddingGenerator(EmbeddingGenerator):
         return sum_embeddings / sum_mask
 
     def _encode_batch(self, texts: list[str]) -> list[list[float]]:
-        """Tokenize and encode a batch of SMILES strings."""
+        """Tokenize and encode a batch of SMILES strings.
+
+        Blocking (loads the model on first call): run it in a thread, never on the
+        event loop. The lock makes the load happen once and keeps one inference
+        at a time, as when it ran on the loop.
+        """
+        with self._lock:
+            return self._encode_batch_locked(texts)
+
+    def _encode_batch_locked(self, texts: list[str]) -> list[list[float]]:
         self._ensure_model_loaded()
 
         inputs = self._tokenizer(
@@ -109,7 +121,7 @@ class ChemBertaEmbeddingGenerator(EmbeddingGenerator):
             msg = "SMILES cannot be empty"
             raise ValueError(msg)
 
-        vectors = self._encode_batch([text])
+        vectors = await asyncio.to_thread(self._encode_batch, [text])
         vector = vectors[0]
 
         return TextEmbedding(
@@ -137,7 +149,7 @@ class ChemBertaEmbeddingGenerator(EmbeddingGenerator):
 
         logger.debug("generating_chemberta_batch", count=len(texts))
 
-        vectors = self._encode_batch(texts)
+        vectors = await asyncio.to_thread(self._encode_batch, texts)
         now = datetime.now(UTC)
 
         embeddings = [

@@ -81,23 +81,27 @@ class ParseArtifactUseCase:
 
         parsed = await asyncio.to_thread(parser.parse, render_key)
 
-        # Persist page images (same keys chat already uses).
+        # Persist page images (same keys chat already uses). Each write is a
+        # network upload on object storage, so they run in a thread too.
         workspace_id = artifact.workspace_id
         for page in parsed.pages:
-            self.blob_store.put_stream(
+            await asyncio.to_thread(
+                self.blob_store.put_stream,
                 page_image_key(workspace_id, artifact_id, page.index),
                 io.BytesIO(page.png),
                 mime_type="image/png",
             )
             if page.thumb:
-                self.blob_store.put_stream(
+                await asyncio.to_thread(
+                    self.blob_store.put_stream,
                     page_thumb_key(workspace_id, artifact_id, page.index),
                     io.BytesIO(page.thumb),
                     mime_type="image/jpeg",
                 )
 
         # Persist the structure-only IR blob.
-        self.blob_store.put_stream(
+        await asyncio.to_thread(
+            self.blob_store.put_stream,
             parsed_document_key(workspace_id, artifact_id),
             io.BytesIO(parsed.document.model_dump_json().encode()),
             mime_type="application/json",

@@ -4,6 +4,20 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-11-30
+
+Released as `services-v2.1.2`. The web portal stays at `web-v2.0.0`.
+
+### Fixed
+- The first chat or search after the API starts no longer waits for models to load. The startup warm-up loaded its models into a container that requests never used, so every model loaded a second time on first use and was held in memory twice.
+- A chat message no longer rebuilds the NER gazetteer (three times per message) or reloads the GLiNER2 model. Both are built once per process.
+- Loading or running a model no longer blocks other requests. Embedding, ChemBERTa, reranker and GLiNER2 work runs off the event loop, so health checks and other requests keep answering while a chat runs.
+- CSER compound extraction, page-image writes during parsing, the PDF download in metadata extraction and the page-image check in summarization no longer block a Temporal worker's event loop.
+- Opening a document's PDF no longer blocks other API requests while the file is read from storage.
+
+### Changed
+- The API takes a few seconds longer to start: it loads GLiNER2 and imports the LLM provider SDKs before it serves requests. Every API and worker process also builds the NER gazetteer once when it starts.
+
 ## [2.1.1] - 2026-11-17
 
 Released as `services-v2.1.1`. The web portal stays at `web-v2.0.0`.

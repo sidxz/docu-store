@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import threading
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
@@ -111,6 +112,14 @@ class SentenceTransformerGenerator(EmbeddingGenerator):
                 dimensions=self._dimensions,
             )
 
+    def _encode(self, texts: str | list[str]) -> list:
+        """Load if needed, then encode. Blocking: callers run it in a thread, never
+        on the event loop, which a model load would stall for the whole server.
+        """
+        self._ensure_model_loaded()
+        with self._lock:  # one inference at a time, as when it ran on the loop
+            return self._model.encode(texts, convert_to_tensor=False).tolist()
+
     async def generate_text_embedding(
         self,
         text: str,
@@ -133,13 +142,11 @@ class SentenceTransformerGenerator(EmbeddingGenerator):
             msg = "Text cannot be empty"
             raise ValueError(msg)
 
-        self._ensure_model_loaded()
-
         logger.debug("generating_embedding", text_length=len(text))
 
         # Asymmetric retrieval models expect a query-side prefix
         prefixed_text = self.query_prefix + text if self.query_prefix else text
-        vector = self._model.encode(prefixed_text, convert_to_tensor=False).tolist()
+        vector = await asyncio.to_thread(self._encode, prefixed_text)
 
         embedding = TextEmbedding(
             embedding_id=uuid4(),
@@ -186,8 +193,6 @@ class SentenceTransformerGenerator(EmbeddingGenerator):
                 msg = f"Text at index {i} cannot be empty"
                 raise ValueError(msg)
 
-        self._ensure_model_loaded()
-
         logger.debug("generating_batch_embeddings", count=len(texts))
 
         # Asymmetric retrieval models expect a document-side prefix
@@ -195,7 +200,7 @@ class SentenceTransformerGenerator(EmbeddingGenerator):
             texts = [self.document_prefix + t for t in texts]
 
         # Batch encode all texts at once — much faster than encoding one by one
-        vectors = self._model.encode(texts, convert_to_tensor=False).tolist()
+        vectors = await asyncio.to_thread(self._encode, texts)
 
         embeddings = [
             TextEmbedding(
@@ -218,7 +223,7 @@ class SentenceTransformerGenerator(EmbeddingGenerator):
 
     async def get_model_info(self) -> dict[str, str | int]:
         """Get information about the current embedding model."""
-        self._ensure_model_loaded()
+        await asyncio.to_thread(self._ensure_model_loaded)
 
         return {
             "model_name": self.model_name,
