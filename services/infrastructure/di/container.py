@@ -408,7 +408,11 @@ def create_container() -> Container:
 
     # Register CSER Service — a singleton: it holds the loaded models, so a fresh
     # instance per resolution would reload them on every request.
-    container[CserService] = CserPipelineService(blob_store=container[BlobStore])
+    container[CserService] = CserPipelineService(
+        blob_store=container[BlobStore],
+        idle_s=settings.cser_idle_seconds,
+        cuda_visible_devices=settings.cser_cuda_visible_devices,
+    )
 
     # Register Title Extractor (font-based, PyMuPDF)
     container[TitleExtractorPort] = lambda _: FontTitleExtractor()

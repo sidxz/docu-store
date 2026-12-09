@@ -13,6 +13,7 @@ from structflo.cser.pipeline import BBox, CompoundPair, Detection, render_page
 
 from application.dtos.cser_dtos import CserCompoundResult
 from application.ports.cser_service import CserService
+from infrastructure.cser.cser_child import ChildPipeline
 
 if TYPE_CHECKING:
     from application.ports.blob_store import BlobStore
@@ -23,31 +24,41 @@ logger = structlog.get_logger()
 class CserPipelineService(CserService):
     """Wraps structflo ChemPipeline to implement the CserService port.
 
-    Lazy-loads the ML pipeline on first use to avoid paying startup cost
-    until compound extraction is actually needed.
+    The models run in a child process (see cser_child) that loads them on
+    first use and exits after ``idle_s`` without a call, freeing the GPU.
     """
 
-    def __init__(self, blob_store: BlobStore) -> None:
+    def __init__(
+        self,
+        blob_store: BlobStore,
+        idle_s: float = 300,
+        cuda_visible_devices: str | None = None,
+    ) -> None:
         self._blob_store = blob_store
+        self._idle_s = idle_s
+        self._cuda_visible_devices = cuda_visible_devices
         self._pipeline = None
-        self._warmed = False
+        self._warmed_key: int | None = None
         self._lock = threading.Lock()
         # One inference at a time: callers run these in threads, and the shared
         # TF/torch/OCR models are not known to be thread-safe.
         self._run_lock = threading.Lock()
 
     def _ensure_pipeline_loaded(self) -> None:
-        """Lazy-load the ChemPipeline (thread-safe double-check locking)."""
+        """Create the child-process pipeline; its weights load on the first call."""
         if self._pipeline is not None:
             return
         with self._lock:
-            if self._pipeline is not None:
-                return
-            from structflo.cser.pipeline import ChemPipeline
+            if self._pipeline is None:
+                self._pipeline = ChildPipeline(
+                    idle_s=self._idle_s, cuda_visible_devices=self._cuda_visible_devices
+                )
 
-            logger.info("cser_pipeline_loading")
-            self._pipeline = ChemPipeline()
-            logger.info("cser_pipeline_loaded")
+    def _warm_key(self) -> int | None:
+        """Which load of the weights is in memory; None when no child is running."""
+        if not getattr(self._pipeline, "alive", True):
+            return None
+        return getattr(self._pipeline, "generation", 0)
 
     def _persist_render(self, image: Image.Image, render_key: str) -> None:
         """Write the render the model saw, so stored boxes always have their image."""
@@ -174,7 +185,8 @@ class CserPipelineService(CserService):
         the weights are in memory either way, and a failed warm-up must never
         reach the caller as an error.
         """
-        if self._warmed:
+        key = self._warm_key()
+        if key is not None and key == self._warmed_key:
             return
         # Measured: 104.6 s cold, but ~8 s on every repeat (DECIMER runs on the
         # blank crop), and the client fires this on each edit-mode open.
@@ -187,5 +199,5 @@ class CserPipelineService(CserService):
                 extract(image, pair)
             except Exception:  # warm-up is best-effort by design
                 logger.debug("cser_warmup_extractor_failed", extractor=extract.__name__)
-        self._warmed = True
+        self._warmed_key = self._warm_key()
         logger.info("cser_models_warmed", elapsed_seconds=round(time.monotonic() - started, 1))
