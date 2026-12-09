@@ -291,6 +291,22 @@ class Settings(BaseSettings):
         description="GLiNER2 model for structured document metadata extraction.",
     )
 
+    # CSER (chemical structure extraction) runs in a child process that exits
+    # after this many idle seconds, so its models release the GPU between decks.
+    cser_idle_seconds: float = Field(
+        default=300,
+        validation_alias="CSER_IDLE_SECONDS",
+        description="Idle seconds before the CSER child process exits and frees its memory.",
+    )
+    cser_cuda_visible_devices: str | None = Field(
+        default=None,
+        validation_alias="CSER_CUDA_VISIBLE_DEVICES",
+        description=(
+            "CUDA_VISIBLE_DEVICES for the CSER child only, e.g. '0'. Lets the worker run "
+            "with CUDA_VISIBLE_DEVICES='' so only CSER uses the GPU. Unset: inherit."
+        ),
+    )
+
     # Artifact Summarization
     artifact_summarization_batch_size: int = Field(
         default=10,
