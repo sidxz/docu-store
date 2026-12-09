@@ -4,6 +4,10 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-08
+
+Released as `services-v2.2.0`. The web portal stays at `web-v2.0.0`.
+
 ### Changed
 - CSER compound extraction runs in a separate process that loads its models on the first page and exits after 5 minutes without work, so the GPU (or RAM) it uses is freed between ingestions. The first page after an idle period waits about 2 minutes for the models to load again. Set `CSER_IDLE_SECONDS` to change the idle limit.
 
