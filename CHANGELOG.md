@@ -4,6 +4,21 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-11
+
+Released as `services-v2.3.0` and `web-v2.0.1`.
+
+### Added
+- The Status page has two rows for event processing, "Event processing: read models" and "Event processing: pipeline". A row turns unhealthy when an event has waited more than 5 minutes and nothing has been processed in that time, so a worker that stopped receiving events no longer looks healthy while new uploads never appear.
+- A service row on the Status page shows its error without being expanded.
+
+### Fixed
+- Event-store connections send keepalive pings, so a worker whose connection dropped silently exits and is restarted instead of waiting forever. An `EVENTSTOREDB_URI` that already sets `KeepAliveInterval` or `KeepAliveTimeout` keeps its own values.
+- Citation Frequency on the Stats page lists only the workspace's documents. Papers cited in Literature Search answers were listed as documents and lowered the never-cited count.
+
+### Changed
+- kurrentdbclient 1.3.6 (was 1.2.1), which brings grpcio 1.81.2.
+
 ## [2.2.0] - 2026-12-08
 
 Released as `services-v2.2.0`. The web portal stays at `web-v2.0.0`.
