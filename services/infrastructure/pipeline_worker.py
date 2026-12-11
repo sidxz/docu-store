@@ -13,7 +13,6 @@ Both subscribe to the same event stream but process events independently.
 from __future__ import annotations
 
 import asyncio
-import os
 import signal
 
 import structlog
@@ -61,7 +60,11 @@ from domain.aggregates.artifact import Artifact
 from domain.aggregates.page import Page
 from infrastructure.config import settings
 from infrastructure.di.container import create_container
-from infrastructure.lib.pipeline_worker_tracking import PipelineWorkerTracking
+from infrastructure.event_subscriptions import PIPELINE_EVENTS, topic_names
+from infrastructure.lib.pipeline_worker_tracking import (
+    PipelineWorkerTracking,
+    pipeline_worker_name,
+)
 from infrastructure.logging import setup_logging
 
 setup_logging()
@@ -117,19 +120,7 @@ async def run(worker_name: str = "pipeline_worker") -> None:
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
 
-    # Topics we're interested in
-    topics = [
-        f"{Artifact.Created.__module__}:{Artifact.Created.__qualname__}",
-        f"{Artifact.SummaryCandidateUpdated.__module__}:{Artifact.SummaryCandidateUpdated.__qualname__}",
-        f"{Page.Created.__module__}:{Page.Created.__qualname__}",
-        f"{Page.TextMentionUpdated.__module__}:{Page.TextMentionUpdated.__qualname__}",
-        f"{Page.CompoundMentionsUpdated.__module__}:{Page.CompoundMentionsUpdated.__qualname__}",
-        f"{Page.SummaryCandidateUpdated.__module__}:{Page.SummaryCandidateUpdated.__qualname__}",
-        f"{Page.TagMentionsUpdated.__module__}:{Page.TagMentionsUpdated.__qualname__}",
-        f"{Artifact.TagMentionsUpdated.__module__}:{Artifact.TagMentionsUpdated.__qualname__}",
-        f"{Artifact.AuthorMentionsUpdated.__module__}:{Artifact.AuthorMentionsUpdated.__qualname__}",
-        f"{Artifact.PresentationDateUpdated.__module__}:{Artifact.PresentationDateUpdated.__qualname__}",
-    ]
+    topics = topic_names(PIPELINE_EVENTS)
 
     logger.info("pipeline_worker_started", worker_name=worker_name, topics=topics)
 
@@ -431,8 +422,7 @@ def run_sync() -> None:
     Worker name can be set via the PIPELINE_WORKER_NAME environment variable.
     Defaults to "pipeline_worker".
     """
-    worker_name = os.environ.get("PIPELINE_WORKER_NAME", "pipeline_worker")
-    asyncio.run(run(worker_name=worker_name))
+    asyncio.run(run(worker_name=pipeline_worker_name()))
 
 
 if __name__ == "__main__":

@@ -849,5 +849,25 @@ class Settings(BaseSettings):
     )
 
 
+# KurrentDB's own clients ping every 10 s and drop the connection after 10 s
+# without an answer. kurrentdbclient leaves keepalive off, so a subscription on a
+# half-open stream (the server restarted elsewhere) waits forever.
+_EVENTSTORE_KEEPALIVE = {"KeepAliveInterval": "10000", "KeepAliveTimeout": "10000"}
+
+
+def with_keepalive(uri: str) -> str:
+    """Return the event-store URI with keepalive set, keeping any value it already has."""
+    query = uri.partition("?")[2]
+    present = {pair.partition("=")[0].lower() for pair in query.split("&") if pair}
+    missing = [f"{k}={v}" for k, v in _EVENTSTORE_KEEPALIVE.items() if k.lower() not in present]
+    if not missing:
+        return uri
+    if uri.endswith(("?", "&")):
+        sep = ""
+    else:
+        sep = "&" if query else "?"
+    return uri + sep + "&".join(missing)
+
+
 # Global settings instance
 settings = Settings()

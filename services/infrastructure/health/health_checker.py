@@ -20,11 +20,19 @@ from application.dtos.health_dtos import (
     ModelStatus,
     ServiceStatus,
 )
+from infrastructure.event_subscriptions import PIPELINE_EVENTS, READ_MODEL_EVENTS, topic_names
 from infrastructure.health.gpu_info import get_gpu_info, get_system_info
+from infrastructure.health.subscription_lag import oldest_waiting_at, subscription_status
+from infrastructure.lib.pipeline_worker_tracking import (
+    PIPELINE_TRACKING_COLLECTION,
+    pipeline_worker_name,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
     from uuid import UUID
 
+    from eventsourcing.application import Application
     from motor.motor_asyncio import AsyncIOMotorClient
 
     from application.ports.compound_vector_store import CompoundVectorStore
@@ -45,6 +53,10 @@ _CHECK_TIMEOUT = 3.0  # seconds per individual check
 
 # Core services — if any is down the system is "unhealthy"
 _CORE_SERVICES = frozenset({"MongoDB", "EventStoreDB", "Qdrant", "Temporal"})
+
+# Event-store subscribers; not core: search and chat still work when they stall.
+_READ_MODEL_ROW = "Event processing: read models"
+_PIPELINE_ROW = "Event processing: pipeline"
 
 
 class InfrastructureHealthChecker:
@@ -67,6 +79,7 @@ class InfrastructureHealthChecker:
         heartbeat_store: WorkerHeartbeatStore,
         settings: Settings,
         llm_store: UserLLMConfigStore | None = None,
+        event_store: Application | None = None,
     ) -> None:
         self._mongo = mongo_client
         self._vector_store = vector_store
@@ -78,6 +91,7 @@ class InfrastructureHealthChecker:
         self._heartbeat_store = heartbeat_store
         self._settings = settings
         self._llm_store = llm_store
+        self._event_store = event_store
 
     # ------------------------------------------------------------------
     # Port implementation
@@ -150,6 +164,12 @@ class InfrastructureHealthChecker:
             _timed_check("Langfuse", self._check_langfuse()),
             _timed_check("Blob Storage", self._check_blob_storage()),
         ]
+
+        if self._event_store is not None:
+            checks += [
+                _timed_check(_READ_MODEL_ROW, self._check_read_model_subscription()),
+                _timed_check(_PIPELINE_ROW, self._check_pipeline_subscription()),
+            ]
 
         if s.enable_external_event_streaming:
             checks.append(_timed_check("Kafka", self._check_kafka()))
@@ -244,6 +264,49 @@ class InfrastructureHealthChecker:
             details["llm_processing_pollers"] = "unavailable"
 
         return ServiceStatus(name="Temporal", status="healthy", details=details)
+
+    async def _check_read_model_subscription(self) -> ServiceStatus:
+        tracking = self._mongo[self._settings.mongo_db][self._settings.mongo_tracking_collection]
+        checkpoint = tracking.find_one(
+            {"application_name": self._event_store.name},
+            sort=[("notification_id", -1)],
+        )
+        return await self._subscription_row(
+            _READ_MODEL_ROW, checkpoint, "notification_id", "recorded_at", READ_MODEL_EVENTS
+        )
+
+    async def _check_pipeline_subscription(self) -> ServiceStatus:
+        tracking = self._mongo[self._settings.mongo_db][PIPELINE_TRACKING_COLLECTION]
+        checkpoint = tracking.find_one({"worker_name": pipeline_worker_name()})
+        return await self._subscription_row(
+            _PIPELINE_ROW, checkpoint, "position", "updated_at", PIPELINE_EVENTS
+        )
+
+    async def _subscription_row(
+        self,
+        name: str,
+        checkpoint: Awaitable[dict | None],
+        position_key: str,
+        progress_key: str,
+        events: tuple[type, ...],
+    ) -> ServiceStatus:
+        try:
+            doc = await checkpoint
+            position = doc[position_key] if doc else None
+            # The container's one Application client: never a new connection per request.
+            waiting = await asyncio.to_thread(
+                oldest_waiting_at, self._event_store.recorder.client, position, topic_names(events)
+            )
+        except Exception as e:
+            # Store and Mongo errors name hosts and ports: log them, show the type.
+            logger.warning("health.subscription_check_failed", row=name, error=str(e))
+            return ServiceStatus(name=name, status="unhealthy", error=type(e).__name__)
+        return subscription_status(
+            name,
+            last_progress_at=doc.get(progress_key) if doc else None,
+            oldest_waiting_at=waiting,
+            now=datetime.now(tz=UTC),
+        )
 
     async def _check_kafka(self) -> ServiceStatus:
         bootstrap = self._settings.kafka_bootstrap_servers

@@ -100,8 +100,11 @@ function ServiceRow({ service }: { service: ServiceStatus }) {
         disabled={!hasDetails}
       >
         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${statusDot(service.status)}`} />
-        <span className="flex-1 text-sm font-medium text-text-primary">
-          {service.name}
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-text-primary">{service.name}</span>
+          {service.error && !expanded && (
+            <span className="block truncate text-xs text-ds-error">{service.error}</span>
+          )}
         </span>
         {service.version && (
           <span className="rounded bg-surface-sunken px-2 py-0.5 text-xs font-mono text-text-muted">

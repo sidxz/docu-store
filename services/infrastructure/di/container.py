@@ -169,7 +169,7 @@ from infrastructure.auth import duar
 from infrastructure.blob_stores.fsspec_blob_store import FsspecBlobStore
 from infrastructure.chat.run_registry import ChatRunRegistry
 from infrastructure.chemistry.rdkit_smiles_validator import RdkitSmilesValidator
-from infrastructure.config import Settings, settings
+from infrastructure.config import Settings, settings, with_keepalive
 from infrastructure.cser.cser_pipeline_service import CserPipelineService
 from infrastructure.embeddings.api_embedding_generator import (
     ApiEmbeddingGenerator,
@@ -261,7 +261,7 @@ def create_container() -> Container:
     docu_store_application = DocuStoreApplication(
         env={
             "PERSISTENCE_MODULE": "eventsourcing_kurrentdb",
-            "KURRENTDB_URI": settings.eventstoredb_uri,
+            "KURRENTDB_URI": with_keepalive(settings.eventstoredb_uri),
         },
     )
 
@@ -929,6 +929,7 @@ def create_container() -> Container:
         heartbeat_store=c[WorkerHeartbeatStore],
         settings=settings,
         llm_store=c[UserLLMConfigStore],
+        event_store=c[Application],
     )
     container[GetSystemHealthUseCase] = lambda c: GetSystemHealthUseCase(
         health_checker=c[SystemHealthChecker],

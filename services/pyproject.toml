@@ -16,6 +16,9 @@ dependencies = [
     "gliner2>=2.0.0",
     "peft>=0.20",
     "eventsourcing-kurrentdb>=1.2.2",
+    # 1.3.6 sends keepalive under the right gRPC option name (1.2.x used
+    # grpc.keepalive_ms, which gRPC ignores). Keepalive values: config.with_keepalive.
+    "kurrentdbclient>=1.3.6",
     "fastapi>=0.128.0",
     "fsspec>=2026.1.0",
     # fsspec drivers for BLOB_BASE_URL=s3:// and az:// (file:// needs neither).
