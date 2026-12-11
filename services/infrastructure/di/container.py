@@ -929,6 +929,7 @@ def create_container() -> Container:
         heartbeat_store=c[WorkerHeartbeatStore],
         settings=settings,
         llm_store=c[UserLLMConfigStore],
+        event_store=c[Application],
     )
     container[GetSystemHealthUseCase] = lambda c: GetSystemHealthUseCase(
         health_checker=c[SystemHealthChecker],

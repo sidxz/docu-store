@@ -20,11 +20,18 @@ from application.dtos.health_dtos import (
     ModelStatus,
     ServiceStatus,
 )
+from infrastructure.event_subscriptions import PIPELINE_EVENTS, READ_MODEL_EVENTS, topic_names
 from infrastructure.health.gpu_info import get_gpu_info, get_system_info
+from infrastructure.health.subscription_lag import oldest_waiting_at, subscription_status
+from infrastructure.lib.pipeline_worker_tracking import (
+    PIPELINE_TRACKING_COLLECTION,
+    pipeline_worker_name,
+)
 
 if TYPE_CHECKING:
     from uuid import UUID
 
+    from eventsourcing.application import Application
     from motor.motor_asyncio import AsyncIOMotorClient
 
     from application.ports.compound_vector_store import CompoundVectorStore
@@ -45,6 +52,10 @@ _CHECK_TIMEOUT = 3.0  # seconds per individual check
 
 # Core services — if any is down the system is "unhealthy"
 _CORE_SERVICES = frozenset({"MongoDB", "EventStoreDB", "Qdrant", "Temporal"})
+
+# Event-store subscribers; not core: search and chat still work when they stall.
+_READ_MODEL_ROW = "Event processing: read models"
+_PIPELINE_ROW = "Event processing: pipeline"
 
 
 class InfrastructureHealthChecker:
@@ -67,6 +78,7 @@ class InfrastructureHealthChecker:
         heartbeat_store: WorkerHeartbeatStore,
         settings: Settings,
         llm_store: UserLLMConfigStore | None = None,
+        event_store: Application | None = None,
     ) -> None:
         self._mongo = mongo_client
         self._vector_store = vector_store
@@ -78,6 +90,7 @@ class InfrastructureHealthChecker:
         self._heartbeat_store = heartbeat_store
         self._settings = settings
         self._llm_store = llm_store
+        self._event_store = event_store
 
     # ------------------------------------------------------------------
     # Port implementation
@@ -150,6 +163,12 @@ class InfrastructureHealthChecker:
             _timed_check("Langfuse", self._check_langfuse()),
             _timed_check("Blob Storage", self._check_blob_storage()),
         ]
+
+        if self._event_store is not None:
+            checks += [
+                _timed_check(_READ_MODEL_ROW, self._check_read_model_subscription()),
+                _timed_check(_PIPELINE_ROW, self._check_pipeline_subscription()),
+            ]
 
         if s.enable_external_event_streaming:
             checks.append(_timed_check("Kafka", self._check_kafka()))
@@ -244,6 +263,46 @@ class InfrastructureHealthChecker:
             details["llm_processing_pollers"] = "unavailable"
 
         return ServiceStatus(name="Temporal", status="healthy", details=details)
+
+    async def _check_read_model_subscription(self) -> ServiceStatus:
+        doc = await self._mongo[self._settings.mongo_db][
+            self._settings.mongo_tracking_collection
+        ].find_one(
+            {"application_name": self._event_store.name},
+            sort=[("notification_id", -1)],
+        )
+        position = doc["notification_id"] if doc else None
+        return await self._subscription_row(
+            _READ_MODEL_ROW, position, doc["recorded_at"] if doc else None, READ_MODEL_EVENTS
+        )
+
+    async def _check_pipeline_subscription(self) -> ServiceStatus:
+        doc = await self._mongo[self._settings.mongo_db][PIPELINE_TRACKING_COLLECTION].find_one(
+            {"worker_name": pipeline_worker_name()}
+        )
+        position = doc["position"] if doc else None
+        return await self._subscription_row(
+            _PIPELINE_ROW, position, doc.get("updated_at") if doc else None, PIPELINE_EVENTS
+        )
+
+    async def _subscription_row(
+        self,
+        name: str,
+        position: int | None,
+        last_progress_at: datetime | None,
+        events: tuple[type, ...],
+    ) -> ServiceStatus:
+        # The container's one Application client: never a new connection per request.
+        waiting = await asyncio.to_thread(
+            oldest_waiting_at, self._event_store.recorder.client, position, topic_names(events)
+        )
+        return subscription_status(
+            name,
+            position=position,
+            last_progress_at=last_progress_at,
+            oldest_waiting_at=waiting,
+            now=datetime.now(tz=UTC),
+        )
 
     async def _check_kafka(self) -> ServiceStatus:
         bootstrap = self._settings.kafka_bootstrap_servers
