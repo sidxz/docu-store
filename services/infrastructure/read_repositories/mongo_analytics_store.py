@@ -435,6 +435,8 @@ class MongoAnalyticsStore:
         pipeline = [
             {"$match": match},
             {"$unwind": "$sources"},
+            # Literature answers cite external papers, not the workspace's documents.
+            {"$match": {"sources.source_type": {"$ne": "literature"}}},
             {
                 "$group": {
                     "_id": "$sources.artifact_id",
