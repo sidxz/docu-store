@@ -7,6 +7,7 @@ read model projector's tracking.
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 
 import structlog
@@ -16,7 +17,12 @@ from infrastructure.config import settings
 
 logger = structlog.get_logger()
 
-_COLLECTION = "pipeline_worker_tracking"
+PIPELINE_TRACKING_COLLECTION = "pipeline_worker_tracking"
+
+
+def pipeline_worker_name() -> str:
+    """The pipeline worker's checkpoint name (env ``PIPELINE_WORKER_NAME``)."""
+    return os.environ.get("PIPELINE_WORKER_NAME", "pipeline_worker")
 
 
 class PipelineWorkerTracking:
@@ -31,7 +37,7 @@ class PipelineWorkerTracking:
         self._worker_name = worker_name
         client = MongoClient(settings.mongo_uri, tz_aware=True)
         db = client[settings.mongo_db]
-        self._col = db[_COLLECTION]
+        self._col = db[PIPELINE_TRACKING_COLLECTION]
         self._col.create_index("worker_name", unique=True)
 
     def get_position(self) -> int | None:

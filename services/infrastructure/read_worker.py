@@ -11,6 +11,7 @@ from eventsourcing.projection import ApplicationSubscription
 
 from infrastructure.di.container import create_container
 from infrastructure.event_projectors.event_projector import EventProjector
+from infrastructure.event_subscriptions import topic_names
 from infrastructure.logging import setup_logging
 
 setup_logging()
@@ -64,14 +65,12 @@ def run() -> None:
 
         # Subscribe and process events using standard pattern
         logger.info("read_model_creating_subscription", topics=len(event_projector.topics))
-        # Convert event types to their fully qualified names for ApplicationSubscription
-        # For nested event classes, we need to use __qualname__ which includes the parent class
-        topic_names = [f"{evt.__module__}:{evt.__qualname__}" for evt in event_projector.topics]
-        logger.info("read_model_subscription_topics", topics=topic_names)
+        topics = topic_names(event_projector.topics)
+        logger.info("read_model_subscription_topics", topics=topics)
         subscription = ApplicationSubscription(
             app,
             gt=max_tracking_id,
-            topics=topic_names,
+            topics=topics,
         )
         logger.info("read_model_subscription_created")
 
