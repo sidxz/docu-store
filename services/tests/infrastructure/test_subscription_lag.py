@@ -80,7 +80,6 @@ def test_no_checkpoint_reads_from_the_start() -> None:
 def test_stalled_row() -> None:
     status = subscription_status(
         "Event processing: pipeline",
-        position=100,
         last_progress_at=datetime(2026, 12, 9, 3, 26, tzinfo=UTC),
         oldest_waiting_at=datetime(2026, 12, 10, 20, 32, tzinfo=UTC),
         now=NOW,
@@ -91,9 +90,9 @@ def test_stalled_row() -> None:
         "Stalled: nothing processed since 2026-12-09 03:26 UTC; "
         "an event has been waiting since 2026-12-10 20:32 UTC."
     )
+    # Timestamps only: the log position is a platform-wide volume proxy.
     assert status.details == {
         "state": "stalled",
-        "position": 100,
         "last_processed_at": "2026-12-09T03:26:00+00:00",
         "oldest_waiting_at": "2026-12-10T20:32:00+00:00",
     }
@@ -101,7 +100,7 @@ def test_stalled_row() -> None:
 
 def test_stalled_row_without_checkpoint() -> None:
     status = subscription_status(
-        "x", position=None, last_progress_at=None, oldest_waiting_at=m(10), now=NOW
+        "x", last_progress_at=None, oldest_waiting_at=m(10), now=NOW
     )
     assert status.error == (
         "Stalled: nothing processed yet; an event has been waiting since 2026-12-11 11:50 UTC."
@@ -110,6 +109,6 @@ def test_stalled_row_without_checkpoint() -> None:
 
 def test_catching_up_row_is_healthy_without_error() -> None:
     status = subscription_status(
-        "x", position=1, last_progress_at=m(1), oldest_waiting_at=m(2), now=NOW
+        "x", last_progress_at=m(1), oldest_waiting_at=m(2), now=NOW
     )
     assert (status.status, status.error, status.details["state"]) == ("healthy", None, "catching_up")

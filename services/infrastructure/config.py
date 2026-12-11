@@ -862,7 +862,11 @@ def with_keepalive(uri: str) -> str:
     missing = [f"{k}={v}" for k, v in _EVENTSTORE_KEEPALIVE.items() if k.lower() not in present]
     if not missing:
         return uri
-    return uri + ("&" if query else "?") + "&".join(missing)
+    if uri.endswith(("?", "&")):
+        sep = ""
+    else:
+        sep = "&" if query else "?"
+    return uri + sep + "&".join(missing)
 
 
 # Global settings instance

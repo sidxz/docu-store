@@ -84,7 +84,7 @@ async def test_read_model_row_uses_the_newest_tracking_record() -> None:
     assert status.name == "Event processing: read models"
     assert status.status == "healthy"
     assert status.details["state"] == "up_to_date"
-    assert status.details["position"] == 100
+    assert "position" not in status.details
     assert mongo.collections["tracking"].calls == [
         ({"application_name": "DocuStoreApplication"}, [("notification_id", -1)])
     ]
@@ -100,16 +100,25 @@ async def test_fresh_install_is_up_to_date() -> None:
         assert (status.status, status.details["state"]) == ("healthy", "up_to_date")
 
 
-async def test_store_error_surfaces_as_unhealthy_row() -> None:
+async def test_store_error_surfaces_as_unhealthy_row_without_internal_addresses() -> None:
+    # Every self-serve workspace admin sees this row: log the error, show only its type.
     mongo = Mongo({"pipeline_worker_tracking": {"position": 1, "updated_at": NOW}})
-    checker = _checker(mongo, store(RuntimeError("store down")))
+    error = RuntimeError("failed to connect to all addresses; ipv4:10.0.9.12:2113")
+    checker = _checker(mongo, store(error))
 
     status = await _timed_check("Event processing: pipeline", checker._check_pipeline_subscription())
 
     assert status.status == "unhealthy"
-    assert "store down" in status.error
+    assert status.error == "RuntimeError"
+    assert "10.0.9.12" not in str(status)
 
 
 async def test_rows_are_only_added_with_an_event_store() -> None:
     names = {s.name for s in await _checker(None, None)._check_all_services(None)}
     assert not names & {"Event processing: read models", "Event processing: pipeline"}
+
+
+async def test_rows_are_added_with_an_event_store() -> None:
+    checker = _checker(Mongo({"tracking": None, "pipeline_worker_tracking": None}), store([]))
+    names = {s.name for s in await checker._check_all_services(None)}
+    assert {"Event processing: read models", "Event processing: pipeline"} <= names

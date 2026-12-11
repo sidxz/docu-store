@@ -29,6 +29,7 @@ from infrastructure.lib.pipeline_worker_tracking import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
     from uuid import UUID
 
     from eventsourcing.application import Application
@@ -265,41 +266,44 @@ class InfrastructureHealthChecker:
         return ServiceStatus(name="Temporal", status="healthy", details=details)
 
     async def _check_read_model_subscription(self) -> ServiceStatus:
-        doc = await self._mongo[self._settings.mongo_db][
-            self._settings.mongo_tracking_collection
-        ].find_one(
+        tracking = self._mongo[self._settings.mongo_db][self._settings.mongo_tracking_collection]
+        checkpoint = tracking.find_one(
             {"application_name": self._event_store.name},
             sort=[("notification_id", -1)],
         )
-        position = doc["notification_id"] if doc else None
         return await self._subscription_row(
-            _READ_MODEL_ROW, position, doc["recorded_at"] if doc else None, READ_MODEL_EVENTS
+            _READ_MODEL_ROW, checkpoint, "notification_id", "recorded_at", READ_MODEL_EVENTS
         )
 
     async def _check_pipeline_subscription(self) -> ServiceStatus:
-        doc = await self._mongo[self._settings.mongo_db][PIPELINE_TRACKING_COLLECTION].find_one(
-            {"worker_name": pipeline_worker_name()}
-        )
-        position = doc["position"] if doc else None
+        tracking = self._mongo[self._settings.mongo_db][PIPELINE_TRACKING_COLLECTION]
+        checkpoint = tracking.find_one({"worker_name": pipeline_worker_name()})
         return await self._subscription_row(
-            _PIPELINE_ROW, position, doc.get("updated_at") if doc else None, PIPELINE_EVENTS
+            _PIPELINE_ROW, checkpoint, "position", "updated_at", PIPELINE_EVENTS
         )
 
     async def _subscription_row(
         self,
         name: str,
-        position: int | None,
-        last_progress_at: datetime | None,
+        checkpoint: Awaitable[dict | None],
+        position_key: str,
+        progress_key: str,
         events: tuple[type, ...],
     ) -> ServiceStatus:
-        # The container's one Application client: never a new connection per request.
-        waiting = await asyncio.to_thread(
-            oldest_waiting_at, self._event_store.recorder.client, position, topic_names(events)
-        )
+        try:
+            doc = await checkpoint
+            position = doc[position_key] if doc else None
+            # The container's one Application client: never a new connection per request.
+            waiting = await asyncio.to_thread(
+                oldest_waiting_at, self._event_store.recorder.client, position, topic_names(events)
+            )
+        except Exception as e:
+            # Store and Mongo errors name hosts and ports: log them, show the type.
+            logger.warning("health.subscription_check_failed", row=name, error=str(e))
+            return ServiceStatus(name=name, status="unhealthy", error=type(e).__name__)
         return subscription_status(
             name,
-            position=position,
-            last_progress_at=last_progress_at,
+            last_progress_at=doc.get(progress_key) if doc else None,
             oldest_waiting_at=waiting,
             now=datetime.now(tz=UTC),
         )

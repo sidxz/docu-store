@@ -35,3 +35,12 @@ def test_keepalive_reaches_the_grpc_channel(monkeypatch) -> None:
     opts = dict(client.grpc_options)
     assert opts["grpc.keepalive_time_ms"] == 10000
     assert opts["grpc.keepalive_timeout_ms"] == 10000
+
+
+def test_reuses_a_trailing_separator() -> None:
+    assert with_keepalive("esdb://h:2113?") == (
+        "esdb://h:2113?KeepAliveInterval=10000&KeepAliveTimeout=10000"
+    )
+    assert with_keepalive("esdb://h?tls=false&") == (
+        "esdb://h?tls=false&KeepAliveInterval=10000&KeepAliveTimeout=10000"
+    )

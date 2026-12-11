@@ -71,7 +71,6 @@ def _fmt(dt: datetime) -> str:
 def subscription_status(
     name: str,
     *,
-    position: int | None,
     last_progress_at: datetime | None,
     oldest_waiting_at: datetime | None,
     now: datetime,
@@ -91,7 +90,6 @@ def subscription_status(
         error=error,
         details={
             "state": state,
-            "position": position,
             "last_processed_at": progress.isoformat() if progress else None,
             "oldest_waiting_at": waiting.isoformat() if waiting else None,
         },
