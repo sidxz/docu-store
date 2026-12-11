@@ -19,6 +19,9 @@ Released as `services-v2.3.0` and `web-v2.0.1`.
 ### Changed
 - kurrentdbclient 1.3.6 (was 1.2.1), which brings grpcio 1.81.2.
 
+### Security
+- Web portal: DOMPurify 3.5.1 (was 3.4.17, CVE-2026-144292), used by diagram rendering in chat.
+
 ## [2.2.0] - 2026-12-08
 
 Released as `services-v2.2.0`. The web portal stays at `web-v2.0.0`.
