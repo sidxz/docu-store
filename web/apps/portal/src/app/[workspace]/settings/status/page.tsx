@@ -38,6 +38,7 @@ import {
   type ModelStatus,
   type GpuDevice,
   type DetailedHealthResponse,
+  type WorkerHeartbeat,
 } from "@/hooks/use-health";
 import {
   fmtUptime,
@@ -205,20 +206,28 @@ function ModelRow({ model }: { model: ModelStatus }) {
 
 function GpuSection({
   gpu,
+  workers,
   configSmiles,
   configEmbedding,
 }: {
   gpu: DetailedHealthResponse["gpu"];
+  workers: WorkerHeartbeat[];
   configSmiles: string;
   configEmbedding: string;
 }) {
   const needsCuda =
     configSmiles === "cuda" || configEmbedding === "cuda";
   const gpuMissing = needsCuda && !gpu.cuda_available;
+  const gpuWorkers = workers.filter(
+    (w) =>
+      w.status === "online" &&
+      w.worker_type !== "api_server" &&
+      (w.gpu.cuda_available || w.gpu.mps_available || w.gpu.gpu_on_demand),
+  );
 
   return (
     <Card>
-      <CardHeader title="GPU & Compute" />
+      <CardHeader title="GPU & Compute (API server)" />
       <div className="space-y-3">
         {gpuMissing && (
           <div className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3">
@@ -266,6 +275,32 @@ function GpuSection({
             ))}
           </div>
         )}
+
+        <div className="border-t border-border-default pt-3">
+          <p className="mb-1.5 text-xs font-medium text-text-muted">
+            Workers
+          </p>
+          {gpuWorkers.length === 0 ? (
+            <p className="text-sm text-text-secondary">
+              No online worker sees a GPU.
+            </p>
+          ) : (
+            <ul className="space-y-1 text-sm">
+              {gpuWorkers.map((w) => (
+                <li key={w.worker_id} className="flex justify-between gap-3">
+                  <span className="text-text-primary">{w.worker_name}</span>
+                  <span className="text-text-muted">
+                    {w.gpu.cuda_available
+                      ? `${w.gpu.devices.map((d) => d.name).join(", ") || "GPU"} · CUDA ${w.gpu.cuda_version ?? ""}`
+                      : w.gpu.mps_available
+                        ? "MPS"
+                        : "GPU on demand (CSER)"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </Card>
   );
@@ -774,6 +809,7 @@ export default function StatusPage() {
       <div className="mt-6">
         <GpuSection
           gpu={data.gpu}
+          workers={data.workers}
           configSmiles={data.config.smiles_device}
           configEmbedding={data.config.embedding_device}
         />

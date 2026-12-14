@@ -109,6 +109,14 @@ export function WorkerCard({ worker }: { worker: WorkerHeartbeat }) {
       </div>
 
       {/* GPU summary — always visible if CUDA/MPS */}
+      {worker.gpu.gpu_on_demand && (
+        <div className="flex items-center gap-2 border-t border-border-default px-4 py-2">
+          <span className="rounded bg-green-500/10 px-1.5 py-0.5 text-[10px] font-medium text-green-600 dark:text-green-400">
+            GPU on demand
+          </span>
+          <span className="text-xs text-text-muted">CSER only</span>
+        </div>
+      )}
       {(worker.gpu.cuda_available || worker.gpu.mps_available) && (
         <div className="flex items-center gap-2 border-t border-border-default px-4 py-2">
           {worker.gpu.cuda_available && (

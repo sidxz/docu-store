@@ -20,6 +20,8 @@ export interface GpuInfo {
   cuda_version: string | null;
   device_count: number;
   devices: GpuDevice[];
+  /** GPU hidden from this process but given to its CSER child. */
+  gpu_on_demand: boolean;
 }
 
 export interface SystemInfo {

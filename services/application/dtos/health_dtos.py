@@ -34,6 +34,8 @@ class GpuInfo(BaseModel):
     cuda_version: str | None = None
     device_count: int = 0
     devices: list[GpuDevice] = []
+    # GPU hidden from this process but given to its CSER child (CSER_CUDA_VISIBLE_DEVICES).
+    gpu_on_demand: bool = False
 
 
 class ServiceStatus(BaseModel):

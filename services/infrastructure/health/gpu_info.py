@@ -62,10 +62,13 @@ def get_system_info(start_time: float, now: datetime | None = None) -> SystemInf
 
 def get_gpu_info() -> GpuInfo:
     """Detect CUDA/MPS availability and per-device memory for this process."""
+    from infrastructure.config import settings
+
+    cser_gpu = bool(settings.cser_cuda_visible_devices)
     try:
         import torch
     except ImportError:
-        return GpuInfo(cuda_available=False, mps_available=False)
+        return GpuInfo(cuda_available=False, mps_available=False, gpu_on_demand=cser_gpu)
 
     cuda_available = torch.cuda.is_available()
     mps_available = hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
@@ -96,4 +99,5 @@ def get_gpu_info() -> GpuInfo:
         cuda_version=cuda_version,
         device_count=torch.cuda.device_count() if cuda_available else 0,
         devices=devices,
+        gpu_on_demand=cser_gpu and not cuda_available,
     )
