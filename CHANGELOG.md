@@ -4,6 +4,14 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-13
+
+Released as `services-v2.3.1` and `web-v2.0.2`.
+
+### Fixed
+- The GPU & Compute card on the Status page is labelled as the API server's. It reported only what the API process sees, so a deployment whose GPU is used by the workers read "CUDA: Not available". The card now lists each online worker that has a GPU.
+- A worker whose GPU is hidden and handed to its CSER process only (`CSER_CUDA_VISIBLE_DEVICES`) shows "GPU on demand" on the Status page instead of no GPU.
+
 ## [2.3.0] - 2026-12-11
 
 Released as `services-v2.3.0` and `web-v2.0.1`.
