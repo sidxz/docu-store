@@ -6,6 +6,7 @@ from returns.result import Success
 from temporalio import activity
 
 from application.use_cases.compound_use_cases import ExtractCompoundMentionsUseCase
+from infrastructure.temporal.activities.errors import failure_to_application_error
 
 logger = structlog.get_logger()
 
@@ -50,11 +51,8 @@ def create_extract_compound_mentions_activity(
                 error_code=error.category,
                 error_message=error.message,
             )
-            return {
-                "status": "failed",
-                "page_id": page_id,
-                "error_code": error.category,
-                "error_message": error.message,
-            }
+            # A failed extraction must not read as a completed activity, and a
+            # conflict or transient error must get the workflow's retry policy.
+            raise failure_to_application_error(error)
 
     return extract_compound_mentions_activity

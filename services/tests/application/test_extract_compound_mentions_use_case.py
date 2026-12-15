@@ -10,6 +10,7 @@ from returns.result import Success
 
 from application.dtos.cser_dtos import CserCompoundResult
 from application.use_cases.compound_use_cases import ExtractCompoundMentionsUseCase
+from domain.exceptions import ConcurrencyError
 from domain.value_objects.mime_type import MimeType
 
 
@@ -141,3 +142,67 @@ async def test_human_corrected_page_gets_its_render_but_no_inference(artifact, m
         == f"workspaces/{WS}/artifacts/{artifact.id}/pages/3_cser.png"
     )
     assert page.updated_with is None  # the human's mentions are untouched
+
+
+class ConflictOnceRepo:
+    """The first save presents a stale stream position; the page is reloaded each read."""
+
+    def __init__(self, artifact_id: UUID) -> None:
+        self.artifact_id = artifact_id
+        self.loads: list[FakePage] = []
+        self.saved: list[FakePage] = []
+        self._conflicts_left = 1
+
+    def get_by_id(self, _id):
+        page = FakePage(self.artifact_id)
+        self.loads.append(page)
+        return page
+
+    def save(self, page) -> None:
+        if self._conflicts_left:
+            self._conflicts_left -= 1
+            msg = "Concurrency conflict saving page: Stream position of last event is 4 not 3"
+            raise ConcurrencyError(msg)
+        self.saved.append(page)
+
+
+@pytest.mark.asyncio
+async def test_conflicting_save_reloads_the_page_without_rerunning_cser(artifact, monkeypatch):
+    repo = ConflictOnceRepo(artifact.id)
+    cser = FakeCser([CserCompoundResult(smiles="CCO", label_text="1a", match_confidence=0.8)])
+    monkeypatch.setattr(
+        "application.use_cases.compound_use_cases.PageMapper.to_page_response",
+        lambda p: SimpleNamespace(artifact_id=p.artifact_id),
+    )
+    use_case = ExtractCompoundMentionsUseCase(
+        page_repository=repo,
+        artifact_repository=FakeRepo(artifact),
+        cser_service=cser,
+        smiles_validator=FakeValidator(),
+    )
+
+    result = await use_case.execute(uuid4())
+
+    assert isinstance(result, Success)
+    assert len(cser.extract_calls) == 1  # a conflict costs a re-read, not a CSER re-run
+    assert len(repo.loads) == 3  # initial read, then a fresh read per save attempt
+    assert repo.saved == [repo.loads[-1]]  # the saved aggregate is the freshly loaded one
+    assert repo.saved[0].updated_with[0].smiles == "CCO"
+
+
+@pytest.mark.asyncio
+async def test_persistent_conflict_is_reported_not_swallowed(artifact, monkeypatch):
+    repo = ConflictOnceRepo(artifact.id)
+    repo._conflicts_left = 99
+    cser = FakeCser([CserCompoundResult(smiles="CCO", label_text="1a", match_confidence=0.8)])
+    use_case = ExtractCompoundMentionsUseCase(
+        page_repository=repo,
+        artifact_repository=FakeRepo(artifact),
+        cser_service=cser,
+        smiles_validator=FakeValidator(),
+    )
+
+    result = await use_case.execute(uuid4())
+
+    assert result.failure().category == "concurrency"
+    assert repo.saved == []
