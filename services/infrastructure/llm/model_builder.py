@@ -12,9 +12,12 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import structlog
+from azure.core.exceptions import ClientAuthenticationError
+from azure.identity import WorkloadIdentityCredential, get_bearer_token_provider
 from langchain.chat_models import init_chat_model
+from langchain_openai import ChatOpenAI
 
-from domain.exceptions import LLMNotConfiguredError
+from domain.exceptions import LLMAuthError, LLMNotConfiguredError
 
 if TYPE_CHECKING:
     from langchain_core.language_models.chat_models import BaseChatModel
@@ -30,7 +33,55 @@ _PROVIDER_MAP = {
     "openai": "openai",
     "anthropic": "anthropic",
     "gemini": "google_genai",
+    "azure_foundry": "azure_openai",
 }
+
+_AZURE_FOUNDRY_SCOPE = "https://cognitiveservices.azure.com/.default"
+
+
+def _azure_foundry_token_provider() -> Any:
+    """Build a refreshable Entra token callback from the pod's projected identity."""
+    try:
+        credential = WorkloadIdentityCredential()
+    except ClientAuthenticationError as exc:
+        msg = "Azure Foundry Workload Identity credential could not be initialized."
+        raise LLMAuthError(msg) from exc
+
+    token_provider = get_bearer_token_provider(credential, _AZURE_FOUNDRY_SCOPE)
+
+    def get_token() -> str:
+        try:
+            return token_provider()
+        except ClientAuthenticationError as exc:
+            msg = "Azure Foundry Workload Identity token acquisition failed."
+            raise LLMAuthError(msg) from exc
+
+    return get_token
+
+
+def _validate_azure_foundry_endpoint(endpoint: str) -> None:
+    parsed = urlparse(endpoint)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        msg = (
+            "AZURE_FOUNDRY_ENDPOINT must be an HTTPS URL without credentials, "
+            "query parameters, or a fragment."
+        )
+        raise ValueError(msg)
+
+
+def _azure_foundry_v1_base_url(endpoint: str) -> str:
+    """Azure OpenAI v1 (versionless) base URL: ``{endpoint}/openai/v1/``."""
+    base = endpoint.strip().rstrip("/")
+    if not base.endswith("/openai/v1"):
+        base = f"{base}/openai/v1"
+    return f"{base}/"
 
 
 def _endpoint_host(provider: str, base_url: str | None) -> str | None:
@@ -88,6 +139,7 @@ def build_chat_model(
     reasoning: str | None = None,
     num_ctx: int | None = None,
     allow_cloud: bool = False,
+    request_timeout_seconds: float = 60.0,
 ) -> BaseChatModel:
     """Construct a LangChain ``BaseChatModel`` for ``provider``.
 
@@ -111,6 +163,40 @@ def build_chat_model(
             f"This deployment permits only local providers: {sorted(LOCAL_PROVIDERS)}."
         )
         raise ValueError(msg)
+
+    if provider == "azure_foundry":
+        if api_key is not None:
+            msg = "Azure Foundry uses Workload Identity; API-key authentication is not supported."
+            raise ValueError(msg)
+        if not base_url:
+            msg = "AZURE_FOUNDRY_ENDPOINT is required when using azure_foundry."
+            raise LLMNotConfiguredError(msg)
+        if request_timeout_seconds <= 0:
+            msg = "AZURE_FOUNDRY_REQUEST_TIMEOUT_SECONDS must be greater than zero."
+            raise ValueError(msg)
+        _validate_azure_foundry_endpoint(base_url)
+        log.info(
+            "llm.model_builder.build",
+            provider=provider,
+            model=model_name,
+            reasoning=reasoning or "off",
+            cloud=True,
+            endpoint_host=_endpoint_host(provider, base_url),
+        )
+        # Azure OpenAI v1 contract (no api-version): POST {endpoint}/openai/v1/chat/completions
+        # with ``model`` = deployment name and an Entra bearer token as the api_key callback.
+        # ``temperature`` is intentionally omitted: Microsoft documents it as unsupported on
+        # reasoning models. gpt-5.6 Chat Completions also rejects function tools unless
+        # reasoning_effort is "none", so "off" must be sent explicitly (even without tools).
+        return ChatOpenAI(
+            base_url=_azure_foundry_v1_base_url(base_url),
+            model=model_name,
+            api_key=_azure_foundry_token_provider(),
+            reasoning_effort=reasoning if reasoning and reasoning != "off" else "none",
+            stream_usage=True,
+            timeout=request_timeout_seconds,
+            max_retries=0,
+        )
 
     kwargs: dict[str, Any] = {
         "model": model_name,

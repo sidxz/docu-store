@@ -382,10 +382,16 @@ class Settings(BaseSettings):
             )
 
             user_llm_keys(self.user_llm_keys_secret)  # raises with a generate hint
+
+        uses_foundry = "azure_foundry" in (self.llm_provider, self.chat_llm_provider)
+        if uses_foundry and not self.azure_foundry_endpoint:
+            msg = "AZURE_FOUNDRY_ENDPOINT is required when using azure_foundry."
+            raise ValueError(msg)
+
         return self
 
     # LLM (shared infrastructure — used by summarization and future features)
-    llm_provider: Literal["ollama", "openai", "anthropic", "gemini"] = Field(
+    llm_provider: Literal["ollama", "openai", "anthropic", "gemini", "azure_foundry"] = Field(
         default="ollama",
         validation_alias="LLM_PROVIDER",
     )
@@ -403,6 +409,18 @@ class Settings(BaseSettings):
         validation_alias="LLM_API_KEY",
         description="API key for cloud LLM providers (OpenAI, Gemini). Not needed for Ollama.",
     )
+    azure_foundry_endpoint: str | None = Field(
+        default=None,
+        validation_alias="AZURE_FOUNDRY_ENDPOINT",
+        description="Azure OpenAI resource endpoint (e.g. https://<account>.openai.azure.com/); "
+        "the versionless /openai/v1/ path is appended. Authentication uses AKS Workload Identity.",
+    )
+    azure_foundry_request_timeout_seconds: float = Field(
+        default=60.0,
+        gt=0,
+        validation_alias="AZURE_FOUNDRY_REQUEST_TIMEOUT_SECONDS",
+        description="Per-request timeout for Azure AI Foundry calls.",
+    )
     llm_temperature: float = Field(
         default=0.1,
         validation_alias="LLM_TEMPERATURE",
@@ -418,7 +436,9 @@ class Settings(BaseSettings):
     )
 
     # Chat LLM (separate from batch LLM — allows different model/temperature for interactive chat)
-    chat_llm_provider: Literal["ollama", "openai", "anthropic", "gemini"] | None = Field(
+    chat_llm_provider: (
+        Literal["ollama", "openai", "anthropic", "gemini", "azure_foundry"] | None
+    ) = Field(
         default=None,
         validation_alias="CHAT_LLM_PROVIDER",
         description="LLM provider for chat. Falls back to llm_provider if not set.",

@@ -80,6 +80,26 @@ def test_cache_builds_once_per_spec_and_is_bounded(monkeypatch) -> None:
     assert len(built) == 4
 
 
+def test_cache_key_includes_foundry_endpoint_and_timeout(monkeypatch) -> None:
+    built: list[dict] = []
+    monkeypatch.setattr(
+        model_builder, "build_chat_model", lambda **kwargs: built.append(kwargs) or object(),
+    )
+    cache = ModelCache()
+    common = {
+        "provider": "azure_foundry",
+        "model_name": "deployment",
+        "temperature": 0.1,
+        "allow_cloud": True,
+    }
+
+    cache.get(ModelSpec(**common, base_url="https://a.example/", request_timeout_seconds=30))
+    cache.get(ModelSpec(**common, base_url="https://b.example/", request_timeout_seconds=30))
+    cache.get(ModelSpec(**common, base_url="https://b.example/", request_timeout_seconds=45))
+
+    assert len(built) == 3
+
+
 def test_cloud_without_key_raises_not_configured_at_build() -> None:
     with pytest.raises(LLMNotConfiguredError):
         ModelCache().get(ModelSpec(provider="openai", model_name="m", temperature=0.1, allow_cloud=True))

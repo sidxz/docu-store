@@ -35,6 +35,8 @@ def _settings(**overrides):
         "langfuse_public_key": None,
         "langfuse_secret_key": None,
         "langfuse_host": "",
+        "azure_foundry_endpoint": "https://foundry.example/",
+        "azure_foundry_request_timeout_seconds": 45.0,
     }
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -92,3 +94,19 @@ def test_keyless_cloud_tool_adapter_constructs_without_env_base_url() -> None:
     )
     assert adapter._spec.api_key is None
     assert adapter._spec.base_url is None
+
+
+def test_foundry_tool_adapter_uses_workload_identity_configuration() -> None:
+    adapter = factory.create_tool_calling_llm_client(
+        _settings(
+            chat_llm_provider="azure_foundry",
+            chat_llm_model_name="test-deployment",
+        ),
+    )
+
+    assert isinstance(adapter, NativeToolCallingAdapter)
+    assert adapter._spec.provider == "azure_foundry"
+    assert adapter._spec.model_name == "test-deployment"
+    assert adapter._spec.api_key is None
+    assert adapter._spec.base_url == "https://foundry.example/"
+    assert adapter._spec.request_timeout_seconds == 45.0

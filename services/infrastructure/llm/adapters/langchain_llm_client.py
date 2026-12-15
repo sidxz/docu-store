@@ -61,6 +61,7 @@ class LangChainLLMClient:
         lane: str | None = None,
         langfuse_handler: Any | None = None,
         chat_model: BaseChatModel | None = None,
+        request_timeout_seconds: float = 60.0,
     ) -> None:
         self._spec = ModelSpec(
             provider=provider,
@@ -71,6 +72,7 @@ class LangChainLLMClient:
             reasoning=reasoning,
             num_ctx=num_ctx,
             allow_cloud=allow_cloud,
+            request_timeout_seconds=request_timeout_seconds,
         )
         self._lane = lane
         self._langfuse_handler = langfuse_handler

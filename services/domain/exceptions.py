@@ -39,6 +39,18 @@ class LLMAuthError(LLMError):
     """The provider rejected our credentials or billing (HTTP 401/402/403)."""
 
 
+class LLMTimeoutError(LLMError):
+    """The provider request exceeded its configured timeout."""
+
+    retryable = True
+
+
+class LLMServiceError(LLMError):
+    """The provider was unavailable or returned a transient server error."""
+
+    retryable = True
+
+
 class LLMBadRequestError(LLMError):
     """The provider rejected the request itself (HTTP 4xx other than auth or
     rate-limit): unknown model, unsupported parameter combination, oversize input.

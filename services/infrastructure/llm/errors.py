@@ -11,7 +11,16 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from domain.exceptions import LLMAuthError, LLMBadRequestError, LLMError, LLMRateLimitedError
+from openai import APIConnectionError, APITimeoutError
+
+from domain.exceptions import (
+    LLMAuthError,
+    LLMBadRequestError,
+    LLMError,
+    LLMRateLimitedError,
+    LLMServiceError,
+    LLMTimeoutError,
+)
 
 _AUTH_STATUSES = frozenset({401, 402, 403})
 _MAX_DEPTH = 5
@@ -37,30 +46,44 @@ def _provider_message(exc: BaseException) -> str:
     return " ".join(text.split())[:300]
 
 
+def _classify_status(exc: BaseException) -> LLMError | None:
+    code = _status(exc)
+    if code in _AUTH_STATUSES:
+        return LLMAuthError(
+            f"LLM provider rejected the request (HTTP {code}: {type(exc).__name__})"
+        )
+    if code == 429:
+        return LLMRateLimitedError(
+            f"LLM provider rate-limited the request (HTTP 429: {type(exc).__name__})"
+        )
+    if code is not None and code >= 500:
+        return LLMServiceError(
+            f"LLM provider returned a transient server error (HTTP {code}: {type(exc).__name__})"
+        )
+    if code is not None and 400 <= code < 500:
+        # Request errors cannot be corrected by retrying unchanged input.
+        return LLMBadRequestError(
+            f"LLM provider rejected the request (HTTP {code}: {type(exc).__name__}): "
+            f"{_provider_message(exc)}"
+        )
+    return None
+
+
 def classify(exc: BaseException) -> LLMError | None:
     """The typed error for ``exc`` (or one wrapped inside it), or None."""
     cur: BaseException | None = exc
     for _ in range(_MAX_DEPTH):
         if cur is None:
-            return None
+            break
         if isinstance(cur, LLMError):
             return cur
-        code = _status(cur)
-        if code in _AUTH_STATUSES:
-            return LLMAuthError(
-                f"LLM provider rejected the request (HTTP {code}: {type(cur).__name__})"
-            )
-        if code == 429:
-            return LLMRateLimitedError(
-                f"LLM provider rate-limited the request (HTTP 429: {type(cur).__name__})"
-            )
-        if code is not None and 400 <= code < 500:
-            # Any other 4xx is the request itself being wrong (model name, parameter
-            # combination, input size). Retrying cannot change the answer.
-            return LLMBadRequestError(
-                f"LLM provider rejected the request (HTTP {code}: {type(cur).__name__}): "
-                f"{_provider_message(cur)}"
-            )
+        if isinstance(cur, APITimeoutError):
+            return LLMTimeoutError("LLM provider request timed out.")
+        if isinstance(cur, APIConnectionError):
+            return LLMServiceError("LLM provider connection failed.")
+        typed = _classify_status(cur)
+        if typed is not None:
+            return typed
         cur = getattr(cur, "original", None) or cur.__cause__
     return None
 

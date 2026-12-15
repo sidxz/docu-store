@@ -32,6 +32,8 @@ def _settings(**overrides):
         "langfuse_public_key": None,
         "langfuse_secret_key": None,
         "langfuse_host": "",
+        "azure_foundry_endpoint": None,
+        "azure_foundry_request_timeout_seconds": 60.0,
     }
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -50,6 +52,42 @@ def test_create_llm_client_resolves_anthropic_key() -> None:
     )
     assert client._spec.provider == "anthropic"
     assert client._spec.api_key == "sk-ant"
+
+
+def test_create_llm_client_configures_foundry_without_an_api_key() -> None:
+    client = factory.create_llm_client(
+        _settings(
+            llm_provider="azure_foundry",
+            llm_model_name="test-deployment",
+            azure_foundry_endpoint="https://foundry.example/",
+            azure_foundry_request_timeout_seconds=45.0,
+            llm_api_key="must-not-be-used",
+        ),
+    )
+    assert client._spec.provider == "azure_foundry"
+    assert client._spec.model_name == "test-deployment"
+    assert client._spec.api_key is None
+    assert client._spec.base_url == "https://foundry.example/"
+    assert client._spec.request_timeout_seconds == 45.0
+    assert factory.server_llm_available(
+        _settings(
+            llm_provider="azure_foundry",
+            azure_foundry_endpoint="https://foundry.example/",
+        ),
+    )
+
+
+def test_foundry_chat_ignores_key_and_uses_configured_endpoint() -> None:
+    client = factory.create_chat_llm_client(
+        _settings(
+            chat_llm_provider="azure_foundry",
+            chat_llm_api_key="must-not-be-used",
+            azure_foundry_endpoint="https://foundry.example/",
+        ),
+    )
+    assert client._spec.provider == "azure_foundry"
+    assert client._spec.api_key is None
+    assert client._spec.base_url == "https://foundry.example/"
 
 
 def test_create_chat_llm_client_falls_back_to_batch() -> None:

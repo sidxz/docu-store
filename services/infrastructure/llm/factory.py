@@ -49,7 +49,7 @@ def _resolve_api_key(provider: str, settings: Settings) -> str | None:
         return settings.anthropic_api_key or settings.llm_api_key
     if provider == "gemini":
         return settings.google_api_key or settings.llm_api_key
-    return None  # ollama — no key
+    return None  # ollama and azure_foundry — no key
 
 
 def server_llm_available(settings: Settings) -> bool:
@@ -59,6 +59,8 @@ def server_llm_available(settings: Settings) -> bool:
     blocked when there is nothing to fall back to (public/fail-closed mode).
     """
     provider = settings.llm_provider
+    if provider == "azure_foundry":
+        return bool(settings.azure_foundry_endpoint)
     return provider == "ollama" or bool(_resolve_api_key(provider, settings))
 
 
@@ -85,9 +87,19 @@ def _ollama_base_url(provider: str, base_url: str | None) -> str | None:
     return base_url if provider == "ollama" else None
 
 
+def _resolve_base_url(provider: str, settings: Settings, env_base_url: str | None) -> str | None:
+    if provider == "azure_foundry":
+        return settings.azure_foundry_endpoint
+    return _ollama_base_url(provider, env_base_url)
+
+
+def _resolve_request_timeout(provider: str, settings: Settings) -> float:
+    return settings.azure_foundry_request_timeout_seconds if provider == "azure_foundry" else 60.0
+
+
 def _warn_if_keyless(provider: str, api_key: str | None, lane: str) -> None:
     """A keyless cloud lane is legal (BYO-key deployments); calls fail closed at call time."""
-    if provider != "ollama" and not api_key:
+    if provider not in ("ollama", "azure_foundry") and not api_key:
         log.warning("llm.factory.no_server_key", provider=provider, lane=lane)
 
 
@@ -109,12 +121,13 @@ def create_llm_client(settings: Settings) -> LLMClientPort:
         model_name=settings.llm_model_name,
         temperature=settings.llm_temperature,
         api_key=api_key,
-        base_url=_ollama_base_url(provider, settings.llm_base_url),
+        base_url=_resolve_base_url(provider, settings, settings.llm_base_url),
         reasoning=settings.llm_reasoning,
         num_ctx=settings.llm_num_ctx,
         allow_cloud=settings.allow_cloud_llm,
         lane=None,
         langfuse_handler=_make_langfuse_callback_handler(settings),
+        request_timeout_seconds=_resolve_request_timeout(provider, settings),
     )
 
 
@@ -135,7 +148,7 @@ def create_chat_llm_client(
     # Chat key: explicit chat key → per-provider key → generic.
     api_key = (
         None
-        if provider == "ollama"
+        if provider in ("ollama", "azure_foundry")
         else (settings.chat_llm_api_key or _resolve_api_key(provider, settings))
     )
     _warn_if_keyless(provider, api_key, lane)
@@ -145,12 +158,17 @@ def create_chat_llm_client(
         model_name=model,
         temperature=settings.chat_llm_temperature,
         api_key=api_key,
-        base_url=_ollama_base_url(provider, settings.chat_llm_base_url or settings.llm_base_url),
+        base_url=_resolve_base_url(
+            provider,
+            settings,
+            settings.chat_llm_base_url or settings.llm_base_url,
+        ),
         reasoning=reasoning if reasoning is not None else settings.chat_llm_reasoning,
         num_ctx=settings.llm_num_ctx,
         allow_cloud=settings.allow_cloud_llm,
         lane=lane,
         langfuse_handler=_make_langfuse_callback_handler(settings),
+        request_timeout_seconds=_resolve_request_timeout(provider, settings),
     )
 
 
@@ -171,12 +189,13 @@ def create_tool_calling_llm_client(settings: Settings) -> ToolCallingLLMPort:
     _require_cloud_allowed(effective_provider, settings)
     effective_api_key = (
         None
-        if effective_provider == "ollama"
+        if effective_provider in ("ollama", "azure_foundry")
         else (settings.chat_llm_api_key or _resolve_api_key(effective_provider, settings))
     )
     _warn_if_keyless(effective_provider, effective_api_key, "retrieval")
-    effective_base_url = _ollama_base_url(
+    effective_base_url = _resolve_base_url(
         effective_provider,
+        settings,
         settings.chat_llm_base_url or settings.llm_base_url,
     )
     mode = settings.chat_agent_tool_calling_mode
@@ -204,6 +223,7 @@ def create_tool_calling_llm_client(settings: Settings) -> ToolCallingLLMPort:
         allow_cloud=settings.allow_cloud_llm,
         lane="retrieval",
         langfuse_handler=_make_langfuse_callback_handler(settings),
+        request_timeout_seconds=_resolve_request_timeout(effective_provider, settings),
     )
 
 
