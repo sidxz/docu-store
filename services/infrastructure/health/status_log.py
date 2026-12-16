@@ -15,6 +15,7 @@ import sys
 import threading
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote, quote_plus
 
 import structlog
 
@@ -178,8 +179,14 @@ def _describe(record: logging.LogRecord) -> tuple[str, str, str]:
         fields = dict(record.msg)
         event = str(fields.pop("event", ""))
         trace = str(fields.pop("exception", "") or "")
-        for noise in ("level", "timestamp", *_USER_TEXT_FIELDS):
+        for noise in ("level", "timestamp"):
             fields.pop(noise, None)
+        searched = [str(fields.pop(k)) for k in _USER_TEXT_FIELDS if fields.get(k)]
+        # Masking one or two letters would garble the whole message.
+        searched = [value for value in searched if len(value) > 2]  # noqa: PLR2004
+        if searched:  # an error can repeat it, e.g. inside the URL that failed
+            event, trace = _without(searched, event), _without(searched, trace)
+            fields = {k: _without(searched, str(v)) for k, v in fields.items()}
     else:
         event, fields, trace = record.getMessage(), {}, ""
         if context := _TEMPORAL_SUFFIX.search(event):
@@ -197,6 +204,13 @@ def _describe(record: logging.LogRecord) -> tuple[str, str, str]:
         [f"{k}: {v}" for k, v in fields.items()] + ([trace] if trace else []),
     )
     return event, summary, details
+
+
+def _without(searched: list[str], text: str) -> str:
+    for value in searched:
+        for form in (value, repr(value)[1:-1], quote(value), quote(value, safe=""), quote_plus(value)):
+            text = text.replace(form, "[search text]")
+    return text
 
 
 def mongo_writer(uri: str, db_name: str) -> Callable[[dict[str, dict]], None]:

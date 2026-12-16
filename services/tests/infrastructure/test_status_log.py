@@ -120,9 +120,16 @@ def test_credentials_are_masked(log, handler, sink) -> None:
 
 
 def test_search_text_is_left_out(log, handler, sink) -> None:
-    _structlog(log).error("search_failed", query="secret target", error="HTTP 500")
+    """Also where the error repeats it: plain, or encoded in the URL that failed."""
+    slog = _structlog(log)
+    try:
+        raise ValueError("GET https://x/search?q=my+secret%2Fgene: 500 for 'my secret/gene'")
+    except ValueError as e:
+        slog.exception("search_failed", query="my secret/gene", error=str(e))
+    slog.error("search_failed", query_text="my secret/gene", url="/s?q=my%20secret/gene")
     handler.flush()
-    assert "secret target" not in str(sink.batches)
+    assert "secret" not in str(sink.batches)
+    assert "ValueError" in str(sink.batches)
 
 
 def test_undecodable_text_can_be_stored(log, handler, sink) -> None:
