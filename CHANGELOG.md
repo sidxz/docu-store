@@ -4,6 +4,10 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-16
+
+Released as `services-v2.5.0` and `web-v2.1.1`.
+
 ### Changed
 - The Warnings & Errors list on the Status page exists only where `APP_ENV=development` is set. With any other value, or none, warnings and errors are neither recorded nor returned by the API, and `STATUS_LOG_ENABLED=true` does not change that. They stay in the container logs.
 
