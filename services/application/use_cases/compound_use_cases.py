@@ -9,6 +9,7 @@ from returns.result import Failure, Result, Success
 
 from application.dtos.errors import AppError
 from application.mappers.page_mappers import PageMapper
+from application.services.aggregate_commit import commit
 from application.use_cases.storage_keys import cser_render_key, render_pdf_key
 from domain.exceptions import AggregateNotFoundError, ConcurrencyError, ValidationError
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from application.ports.repositories.artifact_repository import ArtifactRepository
     from application.ports.repositories.page_repository import PageRepository
     from application.ports.smiles_validator import SmilesValidator
+    from domain.aggregates.page import Page
 
 from domain.value_objects.compound_mention import CompoundMention
 
@@ -136,9 +138,13 @@ class ExtractCompoundMentionsUseCase:
                 valid=len(compound_mentions),
             )
 
-            page.update_compound_mentions(compound_mentions)
+            # Reload right before the write: CSER above can run for minutes while
+            # other enrichments save to the page stream, which left our copy stale.
+            def apply_mentions(fresh_page: Page) -> bool:
+                fresh_page.update_compound_mentions(compound_mentions)
+                return True
 
-            self.page_repository.save(page)
+            page = commit(self.page_repository, page_id, apply_mentions) or page
 
             result = PageMapper.to_page_response(page)
 

@@ -1,8 +1,16 @@
 from __future__ import annotations
 
+import httpx
 import pytest
+from openai import APIConnectionError, APITimeoutError
 
-from domain.exceptions import LLMAuthError, LLMNotConfiguredError, LLMRateLimitedError
+from domain.exceptions import (
+    LLMAuthError,
+    LLMNotConfiguredError,
+    LLMRateLimitedError,
+    LLMServiceError,
+    LLMTimeoutError,
+)
 from infrastructure.llm.errors import classify, translate_provider_errors
 
 
@@ -42,11 +50,26 @@ def test_429_is_rate_limited_and_retryable() -> None:
     assert err.retryable is True
 
 
-@pytest.mark.parametrize(
-    "exc", [_SdkStatus(500), _GenAI(503), RuntimeError("boom"), ConnectionError()]
-)
+@pytest.mark.parametrize("exc", [RuntimeError("boom"), ConnectionError()])
 def test_unknown_errors_are_not_classified(exc: BaseException) -> None:
     assert classify(exc) is None
+
+
+def test_timeout_errors_are_retryable_and_sanitized() -> None:
+    request = httpx.Request("POST", "https://foundry.example/")
+    err = classify(APITimeoutError(request=request))
+    assert isinstance(err, LLMTimeoutError)
+    assert err.retryable is True
+    assert "timed out" in str(err)
+    assert "foundry.example" not in str(err)
+
+
+def test_connection_and_server_errors_are_retryable() -> None:
+    request = httpx.Request("POST", "https://foundry.example/")
+    assert isinstance(classify(APIConnectionError(request=request)), LLMServiceError)
+    server_error = classify(_SdkStatus(503))
+    assert isinstance(server_error, LLMServiceError)
+    assert server_error.retryable is True
 
 
 def test_unwraps_langextract_original_and_cause() -> None:

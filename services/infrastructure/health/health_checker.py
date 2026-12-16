@@ -7,8 +7,10 @@ Implements the SystemHealthChecker port by probing concrete services
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
@@ -57,6 +59,9 @@ _CORE_SERVICES = frozenset({"MongoDB", "EventStoreDB", "Qdrant", "Temporal"})
 # Event-store subscribers; not core: search and chat still work when they stall.
 _READ_MODEL_ROW = "Event processing: read models"
 _PIPELINE_ROW = "Event processing: pipeline"
+
+# Injected by the AKS Workload Identity webhook; required by WorkloadIdentityCredential.
+_WORKLOAD_IDENTITY_ENV = ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_FEDERATED_TOKEN_FILE")
 
 
 class InfrastructureHealthChecker:
@@ -346,6 +351,8 @@ class InfrastructureHealthChecker:
                 if entry
                 else "No AI provider connected: add one under Settings → AI Provider",
             )
+        if s.llm_provider == "azure_foundry":
+            return self._check_azure_foundry()
         if s.llm_provider == "ollama":
             url = f"{s.llm_base_url}/api/tags"
             async with httpx.AsyncClient(timeout=_CHECK_TIMEOUT) as client:
@@ -380,6 +387,40 @@ class InfrastructureHealthChecker:
                 "api_key_set": has_key,
             },
             error="LLM API key not configured" if not has_key else None,
+        )
+
+    def _check_azure_foundry(self) -> ServiceStatus:
+        """Verify that this process is configured to reach Azure AI Foundry.
+
+        Foundry authenticates with Workload Identity (no API key). This validates
+        configuration and identity wiring only; it makes no Foundry request, so a
+        healthy result does not prove inference works.
+        """
+        s = self._settings
+        problems: list[str] = []
+        if not s.azure_foundry_endpoint:
+            problems.append("AZURE_FOUNDRY_ENDPOINT is not set")
+        if not s.allow_cloud_llm:
+            problems.append("ALLOW_CLOUD_LLM=false blocks cloud providers")
+        missing_env = [name for name in _WORKLOAD_IDENTITY_ENV if not os.environ.get(name)]
+        if missing_env:
+            problems.append(f"Workload Identity is not configured: {', '.join(missing_env)} unset")
+        elif not Path(os.environ["AZURE_FEDERATED_TOKEN_FILE"]).is_file():
+            problems.append("Workload Identity token file is not mounted")
+
+        return ServiceStatus(
+            name="LLM Service",
+            status="degraded" if problems else "healthy",
+            details={
+                "provider": "azure_foundry",
+                "configured_model": s.llm_model_name,
+                "chat_model": s.chat_llm_model_name or s.llm_model_name,
+                "auth": "workload_identity",
+                "workload_identity_configured": not missing_env,
+                "verified": "configuration",
+                "inference_verified": False,
+            },
+            error="; ".join(problems) if problems else None,
         )
 
     async def _check_duar(self) -> ServiceStatus:

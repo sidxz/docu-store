@@ -1115,6 +1115,8 @@ version = "2.3.1"
 source = { virtual = "." }
 dependencies = [
     { name = "adlfs" },
+    { name = "azure-core" },
+    { name = "azure-identity" },
     { name = "confluent-kafka" },
     { name = "cryptography" },
     { name = "dateparser" },
@@ -1138,6 +1140,7 @@ dependencies = [
     { name = "langfuse" },
     { name = "motor" },
     { name = "nvidia-cuda-nvcc-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "openai" },
     { name = "pdf2image" },
     { name = "peft" },
     { name = "pydantic" },
@@ -1175,6 +1178,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "adlfs", specifier = ">=2026.8.0" },
+    { name = "azure-core", specifier = ">=1.30.0" },
+    { name = "azure-identity", specifier = ">=1.15.0" },
     { name = "confluent-kafka", specifier = ">=2.13.0" },
     { name = "cryptography", specifier = ">=44" },
     { name = "dateparser", specifier = ">=1.2.0" },
@@ -1198,6 +1203,7 @@ requires-dist = [
     { name = "langfuse", specifier = ">=3.14.5" },
     { name = "motor", specifier = ">=3.5.0" },
     { name = "nvidia-cuda-nvcc-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", specifier = ">=12.8,<12.9" },
+    { name = "openai", specifier = ">=1.0.0" },
     { name = "pdf2image", specifier = ">=1.17.0" },
     { name = "peft", specifier = ">=0.20" },
     { name = "pydantic", specifier = ">=2.12.5" },

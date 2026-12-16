@@ -18,6 +18,31 @@ def test_cloud_guard_defaults_on(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.allow_cloud_llm is True
 
 
+def test_foundry_settings_require_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "LLM_PROVIDER",
+        "CHAT_LLM_PROVIDER",
+        "AZURE_FOUNDRY_ENDPOINT",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(ValueError, match="AZURE_FOUNDRY_ENDPOINT"):
+        Settings(_env_file=None, LLM_PROVIDER="azure_foundry")
+    with pytest.raises(ValueError, match="AZURE_FOUNDRY_ENDPOINT"):
+        Settings(_env_file=None, CHAT_LLM_PROVIDER="azure_foundry")
+    settings = Settings(
+        _env_file=None,
+        LLM_PROVIDER="azure_foundry",
+        AZURE_FOUNDRY_ENDPOINT="https://foundry.example/",
+    )
+    assert settings.azure_foundry_request_timeout_seconds == 60.0
+
+
+def test_foundry_timeout_must_be_positive(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AZURE_FOUNDRY_REQUEST_TIMEOUT_SECONDS", raising=False)
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, AZURE_FOUNDRY_REQUEST_TIMEOUT_SECONDS=0)
+
+
 def test_new_provider_and_key_fields_exist(monkeypatch: pytest.MonkeyPatch) -> None:
     # Set env vars to override .env file values
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")

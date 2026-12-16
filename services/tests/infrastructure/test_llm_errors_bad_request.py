@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from domain.exceptions import LLMAuthError, LLMBadRequestError, LLMRateLimitedError
+from domain.exceptions import (
+    LLMAuthError,
+    LLMBadRequestError,
+    LLMRateLimitedError,
+    LLMServiceError,
+)
 from infrastructure.llm.errors import classify
 
 
@@ -31,8 +36,11 @@ def test_auth_and_rate_limit_keep_their_types_and_stay_key_free() -> None:
     assert isinstance(classify(_OpenAIError(429, "slow down")), LLMRateLimitedError)
 
 
-def test_5xx_stays_generic() -> None:
-    assert classify(_OpenAIError(502, "bad gateway")) is None
+def test_5xx_is_retryable_service_error() -> None:
+    err = classify(_OpenAIError(502, "bad gateway"))
+    assert isinstance(err, LLMServiceError)
+    assert err.retryable is True
+    assert "bad gateway" not in str(err)
 
 
 def test_provider_detail_is_truncated() -> None:

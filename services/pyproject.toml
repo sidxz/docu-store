@@ -65,6 +65,9 @@ dependencies = [
     # wheels (absent on macOS where TF has no CUDA). See XLA_FLAGS in Dockerfile.
     "nvidia-cuda-nvcc-cu12>=12.8,<12.9; sys_platform == 'linux' and platform_machine == 'x86_64'",
     "cryptography>=44",
+    "azure-core>=1.30.0",
+    "azure-identity>=1.15.0",
+    "openai>=1.0.0",
 ]
 
 

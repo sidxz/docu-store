@@ -25,6 +25,7 @@ class ModelSpec:
     temperature: float
     api_key: str | None = field(default=None, repr=False)
     base_url: str | None = None
+    request_timeout_seconds: float = 60.0
     reasoning: str | None = None
     num_ctx: int | None = None
     allow_cloud: bool = False
