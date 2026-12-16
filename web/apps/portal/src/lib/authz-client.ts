@@ -66,3 +66,26 @@ export function getAuthzClient(config?: AppConfig): DuarAuthz {
   }
   return _client;
 }
+
+let tabIdentity: string | null = null;
+
+/**
+ * Auth headers for the workspace this tab is showing.
+ *
+ * The session lives in localStorage, which every tab shares: switching workspace
+ * in one tab would silently point the others' requests (uploads included) at the
+ * new one. A tab keeps the identity it started with, and reloads if that changed.
+ */
+export function getAuthHeaders(): Record<string, string> {
+  const client = getAuthzClient();
+  const user = client.getUser();
+  if (user) {
+    const current = `${user.userId}:${user.workspaceId}`;
+    if (tabIdentity && tabIdentity !== current) {
+      window.location.reload();
+      throw new Error("You switched workspace in another tab. Reloading…");
+    }
+    tabIdentity = current;
+  }
+  return client.getHeaders();
+}

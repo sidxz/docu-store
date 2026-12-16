@@ -1,4 +1,4 @@
-import { getAuthzClient } from "./authz-client";
+import { getAuthHeaders, getAuthzClient } from "./authz-client";
 import { API_URL } from "./constants";
 import { ApiError } from "./api-error";
 
@@ -13,7 +13,7 @@ export async function authFetch(
 ): Promise<Response> {
   const client = getAuthzClient();
   const headers = new Headers(init?.headers);
-  for (const [key, value] of Object.entries(client.getHeaders())) {
+  for (const [key, value] of Object.entries(getAuthHeaders())) {
     headers.set(key, value);
   }
 
@@ -23,7 +23,7 @@ export async function authFetch(
     const refreshed = await client.refresh();
     if (refreshed) {
       const retryHeaders = new Headers(init?.headers);
-      for (const [key, value] of Object.entries(client.getHeaders())) {
+      for (const [key, value] of Object.entries(getAuthHeaders())) {
         retryHeaders.set(key, value);
       }
       return fetch(`${API_URL}${path}`, { ...init, headers: retryHeaders });

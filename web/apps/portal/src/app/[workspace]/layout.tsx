@@ -27,7 +27,7 @@ export default async function WorkspaceLayout({
   const { workspace } = await params;
 
   return (
-    <AuthGuardWrapper>
+    <AuthGuardWrapper workspaceSlug={workspace}>
       <AnalyticsProvider />
       <ChatNotifications />
       <div className="flex h-screen overflow-hidden">

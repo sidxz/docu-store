@@ -24,10 +24,21 @@ function AuthenticatedShell({ children }: { children: ReactNode }) {
  * memory-only IdP token lost on reload — we hold the spinner while the
  * AuthzProvider's `autoReauth` performs a silent (prompt=none) re-auth;
  * redirecting here would pre-empt it and cause the old reload-to-login bounce.
+ *
+ * `workspaceSlug` is the workspace in the URL. The session decides whose data the
+ * API returns, so a page is never shown under another workspace's address.
  */
-export function AuthGuardWrapper({ children }: { children: ReactNode }) {
-  const { authState, isLoading } = useAuthz();
+export function AuthGuardWrapper({
+  children,
+  workspaceSlug,
+}: {
+  children: ReactNode;
+  workspaceSlug?: string;
+}) {
+  const { authState, isLoading, user } = useAuthz();
   const router = useRouter();
+  const sessionSlug = user?.workspaceSlug;
+  const otherWorkspace = Boolean(workspaceSlug && sessionSlug && workspaceSlug !== sessionSlug);
 
   useEffect(() => {
     if (!isLoading && authState === "unauthenticated") {
@@ -35,7 +46,13 @@ export function AuthGuardWrapper({ children }: { children: ReactNode }) {
     }
   }, [isLoading, authState, router]);
 
-  if (isLoading || authState !== "authenticated") {
+  useEffect(() => {
+    if (authState === "authenticated" && otherWorkspace) {
+      router.replace(`/${sessionSlug}`);
+    }
+  }, [authState, otherWorkspace, sessionSlug, router]);
+
+  if (isLoading || authState !== "authenticated" || otherWorkspace) {
     return (
       <LoadingSpinner
         size="lg"

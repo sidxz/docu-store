@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Uppy from "@uppy/core";
 import XHRUpload from "@uppy/xhr-upload";
 import { API_URL } from "@/lib/constants";
-import { getAuthzClient } from "@/lib/authz-client";
+import { getAuthHeaders } from "@/lib/authz-client";
 
 const UPLOAD_CONCURRENCY = 4;
 
@@ -37,7 +37,7 @@ export function useDocumentUploader() {
       limit: UPLOAD_CONCURRENCY,
       timeout: 120_000,
       allowedMetaFields: ["artifact_type", "visibility", "source_uri"],
-      headers: () => getAuthzClient().getHeaders(),
+      headers: () => getAuthHeaders(),
       // 4xx is deterministic — retrying it 3x just delays the error. Only retry
       // network failures (status 0) and 5xx.
       shouldRetry: (xhr) => xhr.status === 0 || xhr.status >= 500,

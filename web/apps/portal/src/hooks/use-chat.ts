@@ -473,9 +473,7 @@ function handleAgentEvent(
       store.appendToken(
         `\n\n**Error:** ${event.error_message ?? "Unknown error"}`,
       );
-      trackEvent?.("chat_stream_error", {
-        error_type: (event.error_message ?? "unknown").slice(0, 100),
-      });
+      trackEvent?.("chat_stream_error");
       break;
   }
 }

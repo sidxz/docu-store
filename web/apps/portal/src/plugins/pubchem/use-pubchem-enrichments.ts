@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
-import { getAuthzClient } from "@/lib/authz-client";
+import { getAuthHeaders } from "@/lib/authz-client";
 import { API_URL } from "@/lib/constants";
 import type { PubChemEnrichment } from "./types";
 
@@ -14,7 +14,7 @@ export function usePubChemEnrichments(
   const { data: enrichments } = useQuery<PubChemEnrichment[]>({
     queryKey: queryKeys.plugins.enrichments("pubchem", pageId),
     queryFn: async () => {
-      const headers = getAuthzClient().getHeaders();
+      const headers = getAuthHeaders();
       const res = await fetch(
         `${API_URL}/plugins/pubchem/pages/${pageId}/enrichments`,
         { headers },

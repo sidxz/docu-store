@@ -7,10 +7,12 @@
  * The key is then PUT to our API (provider=openrouter) and never kept here.
  */
 import { deriveCodeChallenge, generateCodeVerifier } from "@duar-auth/js";
+import { getAuthzClient } from "./authz-client";
 import { appPath, routePath } from "./base-path";
 
 const VERIFIER_KEY = "ds-openrouter-verifier";
 const RETURN_KEY = "ds-openrouter-return";
+const WORKSPACE_KEY = "ds-openrouter-workspace";
 
 export const OPENROUTER_CALLBACK_PATH = "/onboarding/openrouter";
 
@@ -21,6 +23,7 @@ export async function startOpenRouterAuth(returnTo: string): Promise<void> {
   const route = routePath(returnTo);
   if (!route) throw new Error("Invalid OpenRouter return path.");
   sessionStorage.setItem(RETURN_KEY, route);
+  sessionStorage.setItem(WORKSPACE_KEY, getAuthzClient().getUser()?.workspaceId ?? "");
   const url = new URL("https://openrouter.ai/auth");
   url.searchParams.set("callback_url", `${window.location.origin}${appPath(OPENROUTER_CALLBACK_PATH)}`);
   url.searchParams.set("code_challenge", challenge);
@@ -49,7 +52,13 @@ export function takeOpenRouterReturnTo(): string {
 export async function exchangeOpenRouterCode(code: string): Promise<string> {
   const verifier = sessionStorage.getItem(VERIFIER_KEY);
   sessionStorage.removeItem(VERIFIER_KEY);
+  const startedIn = sessionStorage.getItem(WORKSPACE_KEY);
+  sessionStorage.removeItem(WORKSPACE_KEY);
   if (!verifier) throw new Error("Your OpenRouter sign-in expired. Please try again.");
+  // The key is saved to the session's workspace, which another tab may have switched.
+  if (!startedIn || startedIn !== getAuthzClient().getUser()?.workspaceId) {
+    throw new Error("Your workspace changed during the OpenRouter sign-in. Please try again.");
+  }
   const res = await fetch("https://openrouter.ai/api/v1/auth/keys", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

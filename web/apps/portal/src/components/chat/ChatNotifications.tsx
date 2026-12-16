@@ -108,7 +108,8 @@ export function ChatNotifications() {
         Notification.permission === "granted"
       ) {
         const n = new Notification("Answer ready", {
-          body: s.streamingContent.slice(0, 120) || "Your chat answer is ready.",
+          // Shown on lock screens and kept by the OS, so it never quotes the answer.
+          body: "Your chat answer is ready.",
           tag: convId, // replaces stale notifications for the same conversation
         });
         n.onclick = () => {

@@ -31,6 +31,9 @@ export function MarkdownRenderer({ content, messageId }: MarkdownRendererProps) 
       components={{
         p: ({ children }) => <p>{styleCitations(children, messageId, highlightCitation, trackEvent)}</p>,
         // className mirrors Streamdown's own li default, which this override replaces
+        // An answer can quote a document, and a remote image's URL would send whatever
+        // it holds to its host on sight. Answers carry no images of their own.
+        img: ({ alt }) => (alt ? <span>{alt}</span> : null),
         li: ({ children }) => <li className="py-1 [&>p]:inline">{styleCitations(children, messageId, highlightCitation, trackEvent)}</li>,
       }}
     >

@@ -39,10 +39,11 @@ export function useDeleteSearchEntry() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (queryText: string) => {
-      const res = await authFetch(
-        `/user/activity/searches/${encodeURIComponent(queryText)}`,
-        { method: "DELETE" },
-      );
+      const res = await authFetch("/user/activity/searches/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query_text: queryText }),
+      });
       if (!res.ok) throw new Error("Failed to delete search entry");
     },
     onMutate: async (queryText) => {

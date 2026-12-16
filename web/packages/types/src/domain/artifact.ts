@@ -60,7 +60,6 @@ export interface ArtifactDetailsDTO {
   source_filename: string | null;
   artifact_type: string;
   mime_type: string;
-  storage_location: string;
   page_count: number;
   tags: string[];
   summary: string | null;

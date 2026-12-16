@@ -1,5 +1,5 @@
 import type { Middleware } from "openapi-fetch";
-import { getAuthzClient } from "./authz-client";
+import { getAuthHeaders, getAuthzClient } from "./authz-client";
 
 // Store request bodies before they're consumed by fetch, so 401 retries
 // can resend the original body.
@@ -20,9 +20,7 @@ export const authMiddleware: Middleware = {
     const text = await clone.text();
     savedBodies.set(request, text || null);
 
-    const client = getAuthzClient();
-    const headers = client.getHeaders();
-    for (const [key, value] of Object.entries(headers)) {
+    for (const [key, value] of Object.entries(getAuthHeaders())) {
       request.headers.set(key, value);
     }
     return request;
@@ -33,7 +31,7 @@ export const authMiddleware: Middleware = {
       const client = getAuthzClient();
       const refreshed = await client.refresh();
       if (refreshed) {
-        const headers = client.getHeaders();
+        const headers = getAuthHeaders();
         const retryInit: RequestInit = {
           method: request.method,
           headers: new Headers(request.headers),

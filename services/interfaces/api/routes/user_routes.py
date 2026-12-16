@@ -6,7 +6,7 @@ Not event-sourced. Simple operational metadata storage.
 from typing import Annotated
 
 from duar_auth import RequestAuth
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, status
 from lagom import Container
 
 from application.dtos.user_dtos import (
@@ -163,13 +163,13 @@ async def clear_search_history(
     )
 
 
-@router.delete("/activity/searches/{query_text}", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/activity/searches/delete", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_search_entry(
-    query_text: str,
+    query_text: Annotated[str, Body(embed=True)],
     container: Annotated[Container, Depends(get_container)],
     auth: Annotated[RequestAuth, Depends(get_auth)],
 ) -> None:
-    """Delete a single search history entry by query text."""
+    """Delete a single search history entry by its text, sent in the body to stay out of URLs."""
     store = container[UserActivityStore]
     await store.delete_search_entry(
         workspace_id=auth.workspace_id,
