@@ -4,6 +4,28 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-16
+
+Released as `services-v2.7.0` and `web-v2.2.0`. Deploy them together.
+
+### Changed
+- Lists, search, browse, export and chat answer 503 while Duar can't be reached, because there is no document list to filter by.
+- Tag suggestions, popular tags, author matching in chat and the PubChem plugin cover only documents the caller can open. Sources carried over from an earlier answer are checked again for each new question.
+- Creating a page, or starting an embedding from search, needs edit permission on the document.
+- An upload whose permissions can't be recorded in Duar fails and leaves nothing behind. It used to succeed and leave a document nobody could open. `visibility` accepts only `workspace` or `private`.
+- **API:** a search-history entry is deleted with `POST /user/activity/searches/delete` and the text in the body, instead of `DELETE /user/activity/searches/{text}`.
+- **API:** page search returns the first 1,000 characters of a page and no `storage_location`; summary search no longer returns `metadata`. `limit` and `skip` have bounds on the document and chat lists.
+- Logs give the length of questions, names, structures and titles instead of the text, and access lines leave out the query string. Set `APP_ENV=development` or `CHAT_DEBUG=true` to see the text.
+- The API no longer allows credentialed cross-origin requests. It authenticates with headers, so clients are not affected.
+- A tab keeps the workspace it was opened in. Switching workspace in another tab reloads it.
+- Images in chat answers are shown as their alt text, and notifications no longer quote the answer.
+- `docker-compose.infra.yml` no longer publishes the ports of EventStoreDB, Temporal, Qdrant and the Temporal, Kafka and Qdrant UIs. Uncomment the ones you need, on a private network only.
+
+### Fixed
+- Deleting a page removes its search entries, and search leaves out pages that no longer exist.
+- Importing a paper is refused as a duplicate only when you can open the existing copy.
+- `.env.prod.example` lists `DUAR_IDP_AUDIENCE` and `APP_DUAR_SERVICE_KEY`, which are required.
+
 ## [2.6.0] - 2026-12-16
 
 Released as `services-v2.6.0`.
