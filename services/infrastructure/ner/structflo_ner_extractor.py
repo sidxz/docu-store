@@ -22,6 +22,8 @@ from domain.exceptions import LLMNotConfiguredError
 from infrastructure.llm.errors import translate_provider_errors
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from structflo.ner import NERExtractor
 
 logger = structlog.get_logger()
@@ -36,9 +38,13 @@ FAST_TARGET_TYPES: frozenset[str] = frozenset(
     {"accession_number", "compound_name", "gene_name", "screening_method", "target"},
 )
 
-# Providers langextract can route for NER. Anything else (anthropic, azure)
-# → dictionary-only NER, since langextract has no provider for them.
+# Providers langextract can route for NER. Anything else (anthropic) →
+# dictionary-only NER, since langextract has no provider for it. azure_foundry
+# speaks the OpenAI v1 API, so the adapter sends it through "openai".
 LANGEXTRACT_PROVIDERS: frozenset[str] = frozenset({"ollama", "openai", "gemini"})
+
+# What NER_LLM_PROVIDER / LLM_PROVIDER may be for the LLM lane to run.
+NER_LLM_PROVIDERS: frozenset[str] = LANGEXTRACT_PROVIDERS | {"azure_foundry"}
 
 # Providers whose langextract model accepts a base URL (Gemini's does not).
 BASE_URL_PROVIDERS: frozenset[str] = frozenset({"ollama", "openai"})
@@ -74,10 +80,11 @@ class StructfloNERExtractor(NERExtractorPort):
 
     Args:
         model_id:  Model name (e.g. "gemma3:27b", "gpt-4o")
-        provider:  langextract provider ("ollama"/"openai"/"gemini"). Providers
-            outside that set degrade to dictionary-only NER.
-        api_key:   API key for cloud providers (None for Ollama).
-        model_url: Base URL for ollama/openai (OpenRouter); ignored for gemini.
+        provider:  langextract provider ("ollama"/"openai"/"gemini") or
+            "azure_foundry". Anything else degrades to dictionary-only NER.
+        api_key:   API key for cloud providers (None for Ollama and Foundry).
+        model_url: Base URL for ollama/openai (OpenRouter), or the Foundry
+            resource endpoint; ignored for gemini.
 
     """
 
@@ -106,12 +113,13 @@ class StructfloNERExtractor(NERExtractorPort):
         self._api_key = api_key
         self._model_url = model_url
         self._max_char_buffer = max_char_buffer
+        self._foundry_token: Callable[[], str] | None = None
 
         logger.info(
             "structflo_ner_extractor_initialized",
             model_id=model_id,
             provider=provider,
-            llm_routable=provider in LANGEXTRACT_PROVIDERS,
+            llm_routable=provider in NER_LLM_PROVIDERS,
             max_char_buffer=max_char_buffer,
         )
 
@@ -134,6 +142,10 @@ class StructfloNERExtractor(NERExtractorPort):
             provider, model_id = self._provider, self._model_id
             api_key, model_url = self._api_key, self._model_url
 
+        if provider == "azure_foundry":
+            provider = "openai"
+            api_key, model_url = self._foundry_connection(model_url)
+
         if provider not in LANGEXTRACT_PROVIDERS:
             logger.warning("structflo_ner_llm_provider_unsupported", provider=provider)
             return None
@@ -149,6 +161,23 @@ class StructfloNERExtractor(NERExtractorPort):
             profile=self._tb_profile,
             langextract_kwargs={"max_char_buffer": self._max_char_buffer},
         )
+
+    def _foundry_connection(self, endpoint: str | None) -> tuple[Callable[[], str], str]:
+        """Entra token callback (the OpenAI SDK calls it per request) and v1 base URL.
+
+        Built on first use, not in ``__init__``: every process builds the
+        container, including pods without a Workload Identity. Kept afterwards
+        because the credential caches its token.
+        """
+        from infrastructure.llm import model_builder
+
+        if not endpoint:
+            msg = "AZURE_FOUNDRY_ENDPOINT is required when using azure_foundry."
+            raise LLMNotConfiguredError(msg)
+        model_builder._validate_azure_foundry_endpoint(endpoint)
+        if self._foundry_token is None:
+            self._foundry_token = model_builder._azure_foundry_token_provider()
+        return self._foundry_token, model_builder._azure_foundry_v1_base_url(endpoint)
 
     async def extract(self, text: str) -> list[NEREntity]:
         if not text or not text.strip():

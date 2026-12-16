@@ -171,3 +171,113 @@ def test_langextract_openai_requests_say_stream_false() -> None:
     params = model._build_chat_completions_params("hi", {})
     assert params["stream"] is False
     assert params["model"] == "protected.gpt-5.6-luna"
+
+
+def _foundry_extractor(endpoint: str = "https://acct.openai.azure.com/") -> StructfloNERExtractor:
+    return StructfloNERExtractor(
+        model_id="my-deployment", provider="azure_foundry", model_url=endpoint,
+    )
+
+
+def test_azure_foundry_runs_on_the_openai_provider_with_one_token_callback(
+    stub_structflo, monkeypatch,
+):
+    """Foundry speaks the OpenAI v1 API; langextract has no provider of its own for it."""
+    from infrastructure.llm import model_builder
+
+    built = []
+
+    def token_provider():
+        built.append(1)
+        return lambda: "entra-token"
+
+    monkeypatch.setattr(model_builder, "_azure_foundry_token_provider", token_provider)
+    ex = _foundry_extractor()
+    assert built == []  # pods without the identity must still build the container
+
+    ex._llm_extractor()
+    first = _kwargs(stub_structflo)
+    ex._llm_extractor()
+
+    assert first["provider"] == "openai"
+    assert first["model_id"] == "my-deployment"
+    assert first["model_url"] == "https://acct.openai.azure.com/openai/v1/"
+    assert first["api_key"]() == "entra-token"
+    assert _kwargs(stub_structflo)["api_key"] is first["api_key"]
+    assert built == [1]  # the credential caches tokens, so it is shared across pages
+
+
+@pytest.mark.parametrize("endpoint", ["http://acct.openai.azure.com", "https://u:p@acct.example"])
+def test_azure_foundry_never_sends_a_token_to_an_unsafe_endpoint(stub_structflo, endpoint):
+    with pytest.raises(ValueError, match="HTTPS"):
+        _foundry_extractor(endpoint)._llm_extractor()
+    stub_structflo.assert_not_called()
+
+
+def test_azure_foundry_without_endpoint_fails_closed(stub_structflo):
+    ex = StructfloNERExtractor(model_id="m", provider="azure_foundry")
+    with pytest.raises(LLMNotConfiguredError):
+        ex._llm_extractor()
+
+
+async def test_azure_foundry_missing_identity_is_a_typed_auth_error(monkeypatch):
+    for name in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_FEDERATED_TOKEN_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(LLMAuthError):
+        await _foundry_extractor().extract("CHEMBL991 shows activity.")
+
+
+async def test_azure_foundry_returns_activities_over_the_wire(monkeypatch):
+    """Real structflo + langextract + openai SDK against a local Foundry-shaped server."""
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from infrastructure.llm import model_builder
+
+    seen = []
+    content = json.dumps({"extractions": [
+        {"compound_name": "CHEMBL991", "compound_name_attributes": {}},
+        {
+            "bioactivity": "8.9",
+            "bioactivity_attributes": {
+                "value": "8.9", "unit": "µM", "assay_type": "IC50", "compound_name": "CHEMBL991",
+            },
+        },
+    ]})
+
+    class Foundry(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            seen.append((self.path, self.headers["authorization"], body["model"]))
+            reply = json.dumps({
+                "id": "x", "object": "chat.completion", "created": 0, "model": "m",
+                "choices": [{
+                    "index": 0, "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": content},
+                }],
+            }).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(reply)))
+            self.end_headers()
+            self.wfile.write(reply)
+
+        def log_message(self, *_args):
+            pass
+
+    monkeypatch.setattr(model_builder, "_azure_foundry_token_provider", lambda: lambda: "entra")
+    monkeypatch.setattr(model_builder, "_validate_azure_foundry_endpoint", lambda _url: None)
+    server = HTTPServer(("127.0.0.1", 0), Foundry)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        entities = await _foundry_extractor(f"http://127.0.0.1:{server.server_port}").extract(
+            "CHEMBL991 IC50 8.9 µM",
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert seen[0] == ("/openai/v1/chat/completions", "Bearer entra", "my-deployment")
+    activity = next(e for e in entities if e.entity_type == "bioactivity")
+    assert activity.attributes["compound_name"] == "CHEMBL991"

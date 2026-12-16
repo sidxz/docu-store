@@ -258,15 +258,15 @@ class Settings(BaseSettings):
         validation_alias="NER_MAX_CHAR_BUFFER",
         description="Max chars per LLM chunk in NER extraction. Higher = fewer LLM calls but more tokens per call.",
     )
-    # NER LLM (separate from batch LLM — langextract supports ollama/openai/gemini
-    # only, NOT anthropic/azure. Each field falls back to the matching llm_* field.
+    # NER LLM (separate from batch LLM — ollama/openai/gemini/azure_foundry only,
+    # NOT anthropic. Each field falls back to the matching llm_* field.
     # If the resolved provider is one langextract can't route, NER degrades to
     # dictionary-only extraction.)
-    ner_llm_provider: Literal["ollama", "openai", "gemini"] | None = Field(
+    ner_llm_provider: Literal["ollama", "openai", "gemini", "azure_foundry"] | None = Field(
         default=None,
         validation_alias="NER_LLM_PROVIDER",
-        description="Provider for LLM NER. Falls back to llm_provider. langextract "
-        "supports ollama/openai/gemini only; anthropic/azure → dictionary-only NER.",
+        description="Provider for LLM NER. Falls back to llm_provider. "
+        "Supports ollama/openai/gemini/azure_foundry; anthropic → dictionary-only NER.",
     )
     ner_llm_model_name: str | None = Field(
         default=None,
@@ -383,7 +383,11 @@ class Settings(BaseSettings):
 
             user_llm_keys(self.user_llm_keys_secret)  # raises with a generate hint
 
-        uses_foundry = "azure_foundry" in (self.llm_provider, self.chat_llm_provider)
+        uses_foundry = "azure_foundry" in (
+            self.llm_provider,
+            self.chat_llm_provider,
+            self.ner_llm_provider,
+        )
         if uses_foundry and not self.azure_foundry_endpoint:
             msg = "AZURE_FOUNDRY_ENDPOINT is required when using azure_foundry."
             raise ValueError(msg)

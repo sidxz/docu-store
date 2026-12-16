@@ -228,10 +228,11 @@ In Docker Compose, both the `api` and `web` services read from the same `.env.pr
 #### LLM Provider
 
 ```env
-LLM_PROVIDER=ollama                        # ollama | openai | anthropic | gemini
+LLM_PROVIDER=ollama                        # ollama | openai | anthropic | gemini | azure_foundry
 LLM_MODEL_NAME=gemma3:27b
 LLM_BASE_URL=http://ollama:11434           # Ollama service URL (internal Docker DNS)
 # LLM_API_KEY=sk-...                       # Required for openai/gemini, not for ollama
+# AZURE_FOUNDRY_ENDPOINT=https://<account>.openai.azure.com/  # azure_foundry only; signs in with AKS Workload Identity
 ```
 
 For chat (interactive), you can override with separate settings:

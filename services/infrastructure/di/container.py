@@ -192,6 +192,7 @@ from infrastructure.kafka.kafka_publisher import KafkaPublisher
 from infrastructure.literature.europe_pmc import EuropePmcClient
 from infrastructure.llm.factory import (
     _resolve_api_key,
+    _resolve_base_url,
     create_chat_llm_client,
     create_llm_client,
     create_prompt_repository,
@@ -434,9 +435,9 @@ def create_container() -> Container:
         model_id=settings.ner_llm_model_name or settings.llm_model_name,
         provider=_ner_provider,
         api_key=settings.ner_llm_api_key or _resolve_api_key(_ner_provider, settings),
-        model_url=(settings.ner_llm_base_url or settings.llm_base_url)
-        if _ner_provider == "ollama"
-        else None,
+        model_url=_resolve_base_url(
+            _ner_provider, settings, settings.ner_llm_base_url or settings.llm_base_url,
+        ),
         max_char_buffer=settings.ner_max_char_buffer,
     )
 

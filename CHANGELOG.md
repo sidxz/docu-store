@@ -4,6 +4,16 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+### Added
+- Azure AI Foundry as an LLM provider (`LLM_PROVIDER=azure_foundry`, `AZURE_FOUNDRY_ENDPOINT`) for summaries, chat and entity extraction. It signs in with AKS Workload Identity, so there is no API key to store.
+
+### Fixed
+- Compound extraction no longer loses its results when something else updates the page while it runs, and a failed extraction is retried and shown as failed instead of completed.
+- Timeouts, dropped connections and 5xx answers from an LLM provider are reported as such and retried.
+
+### Security
+- filelock 4.3.0 (was 4.2.1).
+
 ## [2.3.1] - 2026-12-13
 
 Released as `services-v2.3.1` and `web-v2.0.2`.

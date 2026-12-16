@@ -43,7 +43,7 @@ def _azure_foundry_token_provider() -> Any:
     """Build a refreshable Entra token callback from the pod's projected identity."""
     try:
         credential = WorkloadIdentityCredential()
-    except ClientAuthenticationError as exc:
+    except (ClientAuthenticationError, ValueError) as exc:  # ValueError: AZURE_* env not set
         msg = "Azure Foundry Workload Identity credential could not be initialized."
         raise LLMAuthError(msg) from exc
 
