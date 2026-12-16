@@ -208,6 +208,14 @@ do_release() {
     || { err "Security scan failed; fix the findings above before releasing."; exit 1; }
   ok "Security scan passed"
 
+  # Start gate: the scan built the image; load the API in it with only the required settings.
+  if [[ "$component" == services ]]; then
+    docker run --rm --network none -e DUAR_SERVICE_KEY=start-test -e DUAR_IDP_AUDIENCE=start-test \
+      docu-store-services:scan .venv/bin/python -c 'import interfaces.api.main' \
+      || { err "The services image does not start."; exit 1; }
+    ok "The image starts"
+  fi
+
   # 1. Update version file
   case "$component" in
     services)
