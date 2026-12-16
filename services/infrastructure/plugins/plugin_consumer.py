@@ -258,7 +258,7 @@ def run_sync() -> None:
     """Entry point for running the plugin consumer as a standalone process."""
     from infrastructure.logging import setup_logging
 
-    setup_logging()
+    setup_logging("Plugin Consumer")
     asyncio.run(_run_async())
 
 

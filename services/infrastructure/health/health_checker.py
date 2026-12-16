@@ -19,11 +19,13 @@ import structlog
 from application.dtos.health_dtos import (
     ConfigSummary,
     DetailedHealthResponse,
+    LogProblem,
     ModelStatus,
     ServiceStatus,
 )
 from infrastructure.event_subscriptions import PIPELINE_EVENTS, READ_MODEL_EVENTS, topic_names
 from infrastructure.health.gpu_info import get_gpu_info, get_system_info
+from infrastructure.health.status_log import recent_problems
 from infrastructure.health.subscription_lag import oldest_waiting_at, subscription_status
 from infrastructure.lib.pipeline_worker_tracking import (
     PIPELINE_TRACKING_COLLECTION,
@@ -110,10 +112,11 @@ class InfrastructureHealthChecker:
         gpu_info = get_gpu_info()
         config_summary = self._get_config_summary()
 
-        service_results, model_results, workers = await asyncio.gather(
+        service_results, model_results, workers, problems = await asyncio.gather(
             self._check_all_services(workspace_id),
             self._check_all_models(),
             self._heartbeat_store.get_all_workers(),
+            self._get_problems(),
         )
 
         overall = _compute_overall_status(service_results, model_results)
@@ -126,8 +129,21 @@ class InfrastructureHealthChecker:
             models=model_results,
             config=config_summary,
             workers=workers,
+            problems=problems,
             checked_at=now.isoformat(),
         )
+
+    async def _get_problems(self) -> list[LogProblem] | None:
+        if not self._settings.status_log_enabled:
+            return None
+        try:
+            return await asyncio.wait_for(
+                recent_problems(self._mongo, self._settings.mongo_db), timeout=_CHECK_TIMEOUT
+            )
+        except Exception:
+            # The MongoDB row already says what is wrong.
+            logger.warning("health.problems_read_failed", exc_info=True)
+            return []
 
     # ------------------------------------------------------------------
     # Config summary (no secrets)
@@ -169,6 +185,10 @@ class InfrastructureHealthChecker:
             _timed_check("Langfuse", self._check_langfuse()),
             _timed_check("Blob Storage", self._check_blob_storage()),
         ]
+
+        # Self-serve refuses to save a provider that cannot run NER.
+        if not s.user_llm_keys_enabled:
+            checks.append(_timed_check("Entity extraction", self._check_ner()))
 
         if self._event_store is not None:
             checks += [
@@ -397,6 +417,24 @@ class InfrastructureHealthChecker:
         healthy result does not prove inference works.
         """
         s = self._settings
+        problems = self._azure_foundry_problems()
+        return ServiceStatus(
+            name="LLM Service",
+            status="degraded" if problems else "healthy",
+            details={
+                "provider": "azure_foundry",
+                "configured_model": s.llm_model_name,
+                "chat_model": s.chat_llm_model_name or s.llm_model_name,
+                "auth": "workload_identity",
+                "workload_identity_configured": all(map(os.environ.get, _WORKLOAD_IDENTITY_ENV)),
+                "verified": "configuration",
+                "inference_verified": False,
+            },
+            error="; ".join(problems) if problems else None,
+        )
+
+    def _azure_foundry_problems(self) -> list[str]:
+        s = self._settings
         problems: list[str] = []
         if not s.azure_foundry_endpoint:
             problems.append("AZURE_FOUNDRY_ENDPOINT is not set")
@@ -407,20 +445,39 @@ class InfrastructureHealthChecker:
             problems.append(f"Workload Identity is not configured: {', '.join(missing_env)} unset")
         elif not Path(os.environ["AZURE_FEDERATED_TOKEN_FILE"]).is_file():
             problems.append("Workload Identity token file is not mounted")
+        return problems
 
+    async def _check_ner(self) -> ServiceStatus:
+        """Whether the configured provider can run the LLM half of entity extraction.
+
+        Checks settings only. Without the LLM half, NER still completes but finds
+        dictionary matches alone, so nothing else shows that activities are missing.
+        """
+        from infrastructure.llm.factory import _resolve_api_key
+        from infrastructure.ner.structflo_ner_extractor import NER_LLM_PROVIDERS
+
+        s = self._settings
+        provider = s.ner_llm_provider or s.llm_provider
+        error = None
+        if provider not in NER_LLM_PROVIDERS:
+            error = (
+                f"{provider} cannot run entity extraction: only dictionary matches are found, "
+                "so compound activities are missing. Set NER_LLM_PROVIDER to one of: "
+                f"{', '.join(sorted(NER_LLM_PROVIDERS))}"
+            )
+        elif provider == "azure_foundry":
+            error = "; ".join(self._azure_foundry_problems()) or None
+        elif provider != "ollama" and not (s.ner_llm_api_key or _resolve_api_key(provider, s)):
+            error = f"No API key for {provider}: entity extraction fails"
         return ServiceStatus(
-            name="LLM Service",
-            status="degraded" if problems else "healthy",
+            name="Entity extraction",
+            status="degraded" if error else "healthy",
             details={
-                "provider": "azure_foundry",
-                "configured_model": s.llm_model_name,
-                "chat_model": s.chat_llm_model_name or s.llm_model_name,
-                "auth": "workload_identity",
-                "workload_identity_configured": not missing_env,
+                "provider": provider,
+                "configured_model": s.ner_llm_model_name or s.llm_model_name,
                 "verified": "configuration",
-                "inference_verified": False,
             },
-            error="; ".join(problems) if problems else None,
+            error=error,
         )
 
     async def _check_duar(self) -> ServiceStatus:

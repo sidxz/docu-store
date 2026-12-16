@@ -83,6 +83,19 @@ export interface WorkerHeartbeat {
   last_heartbeat: string;
 }
 
+export interface LogProblem {
+  id: string;
+  level: "warning" | "error";
+  service: string;
+  host: string;
+  event: string;
+  summary: string;
+  details: string;
+  count: number;
+  first_seen: string;
+  last_seen: string;
+}
+
 export interface DetailedHealthResponse {
   overall_status: "healthy" | "degraded" | "unhealthy";
   system: SystemInfo;
@@ -91,6 +104,8 @@ export interface DetailedHealthResponse {
   models: ModelStatus[];
   config: ConfigSummary;
   workers: WorkerHeartbeat[];
+  /** Null or missing when the deployment has STATUS_LOG_ENABLED off. */
+  problems?: LogProblem[] | null;
   checked_at: string;
 }
 

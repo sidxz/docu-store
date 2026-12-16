@@ -49,7 +49,8 @@ def store(events: list | Exception) -> SimpleNamespace:
 
 
 SETTINGS = SimpleNamespace(
-    mongo_db="db", mongo_tracking_collection="tracking", enable_external_event_streaming=False
+    mongo_db="db", mongo_tracking_collection="tracking", enable_external_event_streaming=False,
+    user_llm_keys_enabled=True,
 )
 
 

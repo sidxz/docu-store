@@ -47,6 +47,7 @@ import {
   statusDot,
   statusLabel,
 } from "./status-helpers";
+import { ProblemsSection } from "./ProblemsSection";
 import { WorkersSection } from "./WorkersSection";
 
 const REFRESH_OPTIONS = [
@@ -804,6 +805,13 @@ export default function StatusPage() {
           accentColor="bg-amber-500/10"
         />
       </div>
+
+      {/* ---- Warnings & Errors (STATUS_LOG_ENABLED) ---- */}
+      {data.problems && (
+        <div className="mt-6">
+          <ProblemsSection problems={data.problems} />
+        </div>
+      )}
 
       {/* ---- GPU & Compute ---- */}
       <div className="mt-6">

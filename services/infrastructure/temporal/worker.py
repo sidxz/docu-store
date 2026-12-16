@@ -89,7 +89,7 @@ from infrastructure.temporal.workflows.summary_embedding_workflow import (
     PageSummaryEmbeddingWorkflow,
 )
 
-setup_logging()
+setup_logging("Temporal CPU/IO Worker")
 logger = structlog.get_logger()
 
 

@@ -7,8 +7,11 @@ import structlog
 from infrastructure.config import settings
 
 
-def setup_logging() -> None:
-    """Configure unified logging for structlog, uvicorn, and standard library."""
+def setup_logging(service: str) -> None:
+    """Configure unified logging for structlog, uvicorn, and standard library.
+
+    ``service`` names this process on the Status page.
+    """
     # Ensure log directory exists
     settings.log_dir.mkdir(parents=True, exist_ok=True)
     log_file = settings.log_dir / f"{settings.app_env}.log"
@@ -52,14 +55,30 @@ def setup_logging() -> None:
     )
     file_handler.setFormatter(formatter)
 
+    handlers: list[logging.Handler] = [stream_handler, file_handler]
+    if settings.status_log_enabled:
+        from infrastructure.health.status_log import (
+            StatusLogHandler,
+            configured_secrets,
+            mongo_writer,
+        )
+
+        status_handler = StatusLogHandler(
+            service=service,
+            write=mongo_writer(settings.mongo_uri, settings.mongo_db),
+            secrets=configured_secrets(settings),
+        )
+        status_handler.start()
+        handlers.append(status_handler)
+
     # Root Logger
     root_logger = logging.getLogger()
-    root_logger.addHandler(stream_handler)
-    root_logger.addHandler(file_handler)
+    for handler in handlers:
+        root_logger.addHandler(handler)
     root_logger.setLevel(settings.log_level.upper())
 
     # Intercept Uvicorn/FastAPI logs
     for logger_name in ("uvicorn", "uvicorn.error", "uvicorn.access", "fastapi"):
         logging_logger = logging.getLogger(logger_name)
-        logging_logger.handlers = [stream_handler, file_handler]
+        logging_logger.handlers = list(handlers)
         logging_logger.propagate = False

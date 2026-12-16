@@ -6,6 +6,8 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ### Added
 - Azure AI Foundry as an LLM provider (`LLM_PROVIDER=azure_foundry`, `AZURE_FOUNDRY_ENDPOINT`) for summaries, chat and entity extraction. It signs in with AKS Workload Identity, so there is no API key to store.
+- The Status page can list warnings and errors from the API and every worker, with repeats counted and kept for 7 days. Off by default: set `STATUS_LOG_ENABLED=true` on the API and all workers. Any workspace admin sees the whole deployment's, so it is refused together with self-serve.
+- An "Entity extraction" row on the Status page shows the provider and model in use, and turns degraded when that provider can only give dictionary matches.
 
 ### Fixed
 - Compound extraction no longer loses its results when something else updates the page while it runs, and a failed extraction is retried and shown as failed instead of completed.

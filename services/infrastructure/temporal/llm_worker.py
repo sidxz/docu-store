@@ -45,7 +45,7 @@ from infrastructure.temporal.workflows.document_metadata_workflow import (
 from infrastructure.temporal.workflows.ner_workflow import NERExtractionWorkflow
 from infrastructure.temporal.workflows.summarization_workflow import PageSummarizationWorkflow
 
-setup_logging()
+setup_logging("Temporal LLM Worker")
 logger = structlog.get_logger()
 
 

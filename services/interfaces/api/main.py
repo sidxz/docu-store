@@ -30,7 +30,7 @@ from interfaces.api.routes.user_routes import router as user_router
 from interfaces.api.routes.workspace_routes import router as workspace_router
 
 # Configure structured logging
-setup_logging()
+setup_logging("API Server")
 
 logger = structlog.get_logger()
 

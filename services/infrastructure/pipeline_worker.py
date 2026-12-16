@@ -67,7 +67,7 @@ from infrastructure.lib.pipeline_worker_tracking import (
 )
 from infrastructure.logging import setup_logging
 
-setup_logging()
+setup_logging("Pipeline Worker")
 logger = structlog.get_logger()
 
 

@@ -137,3 +137,37 @@ async def test_cloud_key_providers_still_require_an_api_key() -> None:
     status = await _server_checker(llm_provider="openai")._check_llm(None)
     assert status.status == "degraded"
     assert status.error == "LLM API key not configured"
+
+
+def _ner_settings(**overrides) -> dict:
+    return {
+        "ner_llm_provider": None, "ner_llm_model_name": None, "ner_llm_api_key": None,
+        "openai_api_key": None, "google_api_key": None, **overrides,
+    }
+
+
+async def test_ner_row_flags_a_provider_that_only_gives_dictionary_matches() -> None:
+    status = await _server_checker(**_ner_settings(llm_provider="anthropic"))._check_ner()
+    assert status.status == "degraded"
+    assert "NER_LLM_PROVIDER" in status.error
+
+
+async def test_ner_row_uses_the_ner_provider_over_the_main_one() -> None:
+    checker = _server_checker(
+        **_ner_settings(
+            llm_provider="anthropic", ner_llm_provider="openai",
+            ner_llm_model_name="ner-model", ner_llm_api_key="k",
+        ),
+    )
+    status = await checker._check_ner()
+    assert status.status == "healthy"
+    assert status.details["configured_model"] == "ner-model"
+
+
+async def test_ner_row_flags_a_missing_key_and_missing_workload_identity(monkeypatch) -> None:
+    for name in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_FEDERATED_TOKEN_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    no_key = await _server_checker(**_ner_settings(llm_provider="openai"))._check_ner()
+    assert "No API key" in no_key.error
+    foundry = await _server_checker(**_ner_settings())._check_ner()
+    assert "Workload Identity" in foundry.error

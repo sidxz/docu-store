@@ -21,6 +21,14 @@ class Settings(BaseSettings):
         validation_alias="APP_ENV",
     )
     log_level: str = Field(default="INFO", validation_alias="LOG_LEVEL")
+    status_log_enabled: bool = Field(
+        default=False,
+        validation_alias="STATUS_LOG_ENABLED",
+        description=(
+            "Show every process's warnings and errors on the Status page. Any workspace "
+            "admin sees them for the whole deployment, so it cannot be used with self-serve."
+        ),
+    )
     log_dir: Path = Field(
         default=Path(__file__).resolve().parents[1] / "logs",
         validation_alias="LOG_DIR",
@@ -390,6 +398,15 @@ class Settings(BaseSettings):
         )
         if uses_foundry and not self.azure_foundry_endpoint:
             msg = "AZURE_FOUNDRY_ENDPOINT is required when using azure_foundry."
+            raise ValueError(msg)
+
+        # Log lines carry no workspace id: self-serve admins would read each other's.
+        if self.status_log_enabled and (self.self_serve_enabled or self.user_llm_keys_enabled):
+            msg = (
+                "STATUS_LOG_ENABLED cannot be used with APP_SELF_SERVE_ENABLED or "
+                "USER_LLM_KEYS_ENABLED: every workspace admin would see the whole "
+                "deployment's logs."
+            )
             raise ValueError(msg)
 
         return self

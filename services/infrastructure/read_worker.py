@@ -14,7 +14,7 @@ from infrastructure.event_projectors.event_projector import EventProjector
 from infrastructure.event_subscriptions import topic_names
 from infrastructure.logging import setup_logging
 
-setup_logging()
+setup_logging("Read Model Projector")
 
 logger = structlog.get_logger()
 

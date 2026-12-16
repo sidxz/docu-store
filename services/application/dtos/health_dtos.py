@@ -92,6 +92,21 @@ class WorkerHeartbeat(BaseModel):
     last_heartbeat: str  # ISO timestamp
 
 
+class LogProblem(BaseModel):
+    """One warning or error, with its repeats counted."""
+
+    id: str
+    level: Literal["warning", "error"]
+    service: str  # The process that logged it
+    host: str  # Where it was last seen
+    event: str
+    summary: str
+    details: str
+    count: int
+    first_seen: str  # ISO timestamp
+    last_seen: str  # ISO timestamp
+
+
 class DetailedHealthResponse(BaseModel):
     overall_status: Literal["healthy", "degraded", "unhealthy"]
     system: SystemInfo
@@ -100,6 +115,7 @@ class DetailedHealthResponse(BaseModel):
     models: list[ModelStatus]
     config: ConfigSummary
     workers: list[WorkerHeartbeat] = []
+    problems: list[LogProblem] | None = None  # None: STATUS_LOG_ENABLED is off
     checked_at: str  # ISO timestamp
 
 
