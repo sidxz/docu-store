@@ -61,6 +61,10 @@ class _Recorder:
     async def start_embedding_workflow(self, **kw):
         self.calls.append(kw)
 
+    async def list_artifacts(self, **kw):
+        self.calls.append(kw)
+        return []
+
 
 class _Scoped:
     """Read model that, like Mongo, returns a row only to its own workspace."""
@@ -121,6 +125,18 @@ def test_popular_tags_are_limited_to_visible_documents(client) -> None:
     seen, tags = uuid4(), _Recorder()
     client(_Auth(visible=[seen]), {TagDictionaryReadModel: tags}).get("/browse/tags/popular")
     assert tags.calls[0]["allowed_artifact_ids"] == [seen]
+
+
+@pytest.mark.parametrize(
+    ("query", "status", "order"),
+    [("", 200, -1), ("?sort_order=-1", 200, -1), ("?sort_order=1", 200, 1),
+     ("?sort_order=0", 422, None), ("?sort_order=x", 422, None)],
+)  # fmt: skip
+def test_the_document_list_takes_a_sort_order(client, query, status, order) -> None:
+    rows = _Recorder()
+    response = client(_Auth(), {ArtifactReadModel: rows}).get(f"/artifacts{query}")
+    assert response.status_code == status, response.text
+    assert [c["sort_order"] for c in rows.calls] == ([] if order is None else [order])
 
 
 def _page_request(artifact_id):

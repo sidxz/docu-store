@@ -9,6 +9,7 @@ from uuid import UUID
 from duar_auth import RequestAuth
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
+from pydantic import BeforeValidator
 
 from application.dtos.artifact_dtos import ArtifactResponse
 from application.dtos.blob_dtos import UploadBlobRequest, Visibility
@@ -70,7 +71,8 @@ async def list_artifacts(
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     sort_by: Annotated[str, Query(...)] = "updated_at",
-    sort_order: Annotated[Literal[-1, 1], Query()] = -1,
+    # query values arrive as text, which Literal alone never matches
+    sort_order: Annotated[Literal[-1, 1], BeforeValidator(int), Query()] = -1,
 ) -> list[ArtifactResponse]:
     """List all artifacts with pagination, filtered by permissions."""
     allowed_artifact_ids = await _get_allowed_artifact_ids(auth)
