@@ -11,7 +11,7 @@ For a production start, copy [`.env.prod.example`](../.env.prod.example). The so
 | Variable | Default | Values | What it does |
 |---|---|---|---|
 | `APP_NAME` | `DocuStore` | text | Title of the API docs page. |
-| `APP_ENV` | `development` | `development`, `staging`, `production` | Set `production` on real deployments. Only an explicit `development` turns on the Status page's Warnings & Errors list. Also sets the console log format: plain text for `development`, JSON otherwise. |
+| `APP_ENV` | `development` | `development`, `staging`, `production` | Set `production` on real deployments. Only an explicit `development` turns on the Status page's Warnings & Errors list and puts questions, names and structures in the logs instead of their length. Also sets the console log format: plain text for `development`, JSON otherwise. |
 | `LOG_LEVEL` | `INFO` | text | Lowest level written to the logs, e.g. `DEBUG`, `INFO`, `WARNING`. |
 | `STATUS_LOG_ENABLED` | `true` | `true`, `false` | Record every process's warnings and errors and show them on the Status page. Only with APP_ENV=development: log lines can hold document text or internals. |
 | `LOG_DIR` | `services/logs` | folder | Folder for the rotating log file. |
@@ -136,7 +136,7 @@ For a production start, copy [`.env.prod.example`](../.env.prod.example). The so
 |---|---|---|---|
 | `CHAT_MAX_RETRIEVAL_RESULTS` | `10` | whole number | Max sources to retrieve per query. |
 | `CHAT_MAX_RETRIES` | `1` | whole number | Max grounding verification retries. |
-| `CHAT_DEBUG` | `false` | `true`, `false` | Enable verbose debug logging for the entire chat agent chain. |
+| `CHAT_DEBUG` | `false` | `true`, `false` | Enable verbose debug logging for the entire chat agent chain, with the text of questions and answers. |
 | `CHAT_DEFAULT_MODE` | `thinking` | `quick`, `thinking`, `deep_thinking` | Default chat pipeline mode. 'quick' = 4-step, 'thinking' = 5-stage, 'deep_thinking' = thinking + page images. |
 | `CHAT_ENABLE_SUB_QUERIES` | `true` | `true`, `false` | Allow Thinking Mode to decompose complex queries into sub-queries. |
 | `CHAT_ENABLE_HYDE` | `true` | `true`, `false` | Allow Thinking Mode to generate hypothetical answers for embedding (exploratory only). |

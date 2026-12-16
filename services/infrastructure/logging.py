@@ -1,10 +1,42 @@
 import logging
 import logging.handlers
 import sys
+from collections.abc import MutableMapping
+from typing import Any
 
 import structlog
 
 from infrastructure.config import settings
+
+# Log fields holding what people ask, write or upload, or text a model made from it.
+_CONTENT_FIELDS = frozenset({
+    "author", "authors", "canonical", "canonical_smiles", "canonicals", "changes", "compound",
+    "detected", "dropped", "dropped_authors", "entities", "expanded", "extracted_ids", "filename",
+    "head", "injected_args", "injected_entities", "injected_ids", "matched_ids", "matches",
+    "merged_authors", "merged_ner", "original", "original_args", "original_authors",
+    "original_ner", "originals", "page_name", "query", "query_smiles", "reformulated_query",
+    "resolved", "rewritten", "artifact_titles", "smiles", "summary", "target_name", "text",
+    "title", "titles", "unresolved", "unsupported",
+})  # fmt: skip
+
+
+def hide_content(
+    _logger: object, _method: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
+    """Log how much text there was, not the text."""
+    for key in _CONTENT_FIELDS & event_dict.keys():
+        value = event_dict[key]
+        if isinstance(value, (str, bytes, list, tuple, set, dict)):
+            event_dict[key] = f"[{len(value)}]"
+    return event_dict
+
+
+def drop_query_string(record: logging.LogRecord) -> bool:
+    """Uvicorn's access line without what the caller typed after the ``?``."""
+    args = record.args
+    if isinstance(args, tuple) and len(args) == 5:  # uvicorn's own format
+        record.args = (*args[:2], str(args[2]).partition("?")[0], *args[3:])
+    return True
 
 
 def setup_logging(service: str) -> None:
@@ -23,6 +55,13 @@ def setup_logging(service: str) -> None:
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
     ]
+
+    # CHAT_DEBUG is the operator asking to read the conversations. APP_ENV has to say
+    # development itself, as for the Status page: unset may be a forgotten setting.
+    declared_dev = settings.app_env == "development" and "app_env" in settings.model_fields_set
+    show_content = declared_dev or settings.chat_debug
+    if not show_content:
+        common_processors.append(hide_content)
 
     if settings.app_env == "development":
         renderer = structlog.dev.ConsoleRenderer()
@@ -76,6 +115,11 @@ def setup_logging(service: str) -> None:
     for handler in handlers:
         root_logger.addHandler(handler)
     root_logger.setLevel(settings.log_level.upper())
+
+    if not show_content:
+        # httpx logs each outgoing URL, search terms included.
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        logging.getLogger("uvicorn.access").addFilter(drop_query_string)
 
     # Intercept Uvicorn/FastAPI logs
     for logger_name in ("uvicorn", "uvicorn.error", "uvicorn.access", "fastapi"):

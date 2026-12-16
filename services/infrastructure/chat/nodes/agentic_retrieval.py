@@ -277,7 +277,7 @@ class AgenticRetrievalNode:
                 log.info(
                     "chat.agentic_retrieval.bioactivity_prefetch",
                     compound=compound.entity_text,
-                    target=bio_args.get("target_name"),
+                    target_name=bio_args.get("target_name"),
                     results=len(bio_results),
                     new=new_bio,
                     summary=bio_summary[:300] if bio_summary else "",
