@@ -49,10 +49,12 @@ interface CollectionStats {
   status: string;
 }
 
+type ModelInfo = Record<string, string | number>;
+
 interface VectorStatsResponse {
   collections: CollectionStats[];
-  embedding_model: Record<string, string | number>;
-  reranker: Record<string, string | number> | null;
+  embedding_model: { text: ModelInfo; smiles: ModelInfo };
+  reranker: ModelInfo | null;
 }
 
 // ---------- Hooks ----------

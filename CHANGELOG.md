@@ -12,6 +12,7 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 - Tags, labels, embeddings and summaries that change while a workflow is already working on the document are picked up by one more run of it. The change was dropped when it arrived at the wrong moment.
 - Starting a workflow that is already running is no longer logged as an error, and saving a page that changed meanwhile no longer repeats its structure embedding.
 - The Warnings & Errors list masks a search that looks like a key.
+- Model Configuration on the Stats page shows the text and structure embedding models instead of `[object Object]`.
 
 ## [2.4.1] - 2026-12-16
 

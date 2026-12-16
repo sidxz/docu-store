@@ -530,8 +530,13 @@ export default function StatsPage() {
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               <ModelInfoBlock
                 icon={Cpu}
-                title="Embedding Model"
-                items={vectorData.embedding_model}
+                title="Text Embedding Model"
+                items={vectorData.embedding_model.text}
+              />
+              <ModelInfoBlock
+                icon={Cpu}
+                title="Structure Embedding Model"
+                items={vectorData.embedding_model.smiles}
               />
               {vectorData.reranker ? (
                 <ModelInfoBlock
@@ -1175,11 +1180,13 @@ function ModelInfoBlock({
       </div>
       <dl className="space-y-1.5">
         {Object.entries(items).map(([key, value]) => (
-          <div key={key} className="flex items-center justify-between text-xs">
-            <dt className="text-text-muted capitalize">
+          <div key={key} className="flex items-start justify-between gap-3 text-xs">
+            <dt className="shrink-0 text-text-muted capitalize">
               {key.replace(/_/g, " ")}
             </dt>
-            <dd className="font-mono font-medium text-text-secondary">{String(value)}</dd>
+            <dd className="text-right font-mono font-medium text-text-secondary [overflow-wrap:anywhere]">
+              {value}
+            </dd>
           </div>
         ))}
       </dl>
