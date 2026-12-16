@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 from azure.core.exceptions import ClientAuthenticationError
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from infrastructure.llm import model_builder
 
@@ -591,3 +592,20 @@ def test_azure_foundry_workload_identity_credential_reads_pod_environment(
 
     assert isinstance(model, model_builder.ChatOpenAI)
     assert callable(model.openai_api_key)
+
+
+def test_tamu_gets_no_null_content_with_a_tool_call() -> None:
+    llm = model_builder.build_chat_model(
+        provider="openai",
+        model_name="protected.gpt-5.6-luna",
+        temperature=0.0,
+        api_key="k",  # pragma: allowlist secret
+        base_url=model_builder.TAMU_AI_BASE_URL,
+        allow_cloud=True,
+    )
+    call = {"name": "search", "args": {}, "id": "1"}
+    payload = llm._get_request_payload(
+        [HumanMessage("q"), AIMessage(content="", tool_calls=[call]), ToolMessage("r", tool_call_id="1")]
+    )
+    assert [m["content"] for m in payload["messages"]] == ["q", "", "r"]
+    assert payload["messages"][1]["tool_calls"][0]["function"]["name"] == "search"

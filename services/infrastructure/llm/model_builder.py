@@ -17,6 +17,7 @@ from azure.identity import WorkloadIdentityCredential, get_bearer_token_provider
 from langchain.chat_models import init_chat_model
 from langchain_openai import ChatOpenAI
 
+from application.services.llm_providers import TAMU_AI_BASE_URL
 from domain.exceptions import LLMAuthError, LLMNotConfiguredError
 
 if TYPE_CHECKING:
@@ -127,6 +128,17 @@ def _reasoning_kwargs(provider: str, reasoning: str | None, model_name: str) -> 
         "gemini": {"thinking_budget": 2048},
     }
     return by_provider.get(provider, {})
+
+
+class _TamuChatOpenAI(ChatOpenAI):
+    """TAMU AI refuses the null content LangChain sends with a tool call (HTTP 422)."""
+
+    def _get_request_payload(self, *args: Any, **kwargs: Any) -> dict:
+        payload = super()._get_request_payload(*args, **kwargs)
+        for message in payload.get("messages", []):
+            if message.get("content") is None:
+                message["content"] = ""
+        return payload
 
 
 def build_chat_model(
@@ -242,4 +254,7 @@ def build_chat_model(
         cloud=not is_local,
         endpoint_host=_endpoint_host(provider, kwargs.get("base_url")),
     )
+    if kwargs.get("base_url") == TAMU_AI_BASE_URL:
+        del kwargs["model_provider"]
+        return _TamuChatOpenAI(**kwargs)
     return init_chat_model(**kwargs)
