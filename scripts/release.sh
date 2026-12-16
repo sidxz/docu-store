@@ -193,7 +193,16 @@ do_release() {
   read -rp "  Proceed? [Y/n] " yn
   [[ "$yn" =~ ^[Nn]$ ]] && { info "Aborted."; exit 0; }
 
-  # 0. Security gate: never tag over a red scan.
+  # 0. Test gate: never tag over a red test.
+  info "Tests for $component…"
+  case "$component" in
+    services) (cd "$REPO_ROOT/services" && uv run --frozen pytest -q) ;;
+    web)      (cd "$REPO_ROOT/web" && pnpm -r lint) ;;
+    cli)      info "The CLI has no tests yet and tsc fails on it; nothing checked" ;;
+  esac || { err "Tests failed; fix them before releasing."; exit 1; }
+  ok "Test gate done"
+
+  # Security gate: never tag over a red scan.
   info "Trivy scan of $component (lockfile, secrets, image)…"
   "$REPO_ROOT/scripts/security-scan.sh" "$component" \
     || { err "Security scan failed; fix the findings above before releasing."; exit 1; }
