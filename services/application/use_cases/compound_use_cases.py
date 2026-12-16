@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 import structlog
 from returns.result import Failure, Result, Success
@@ -30,6 +30,11 @@ from domain.value_objects.compound_mention import CompoundMention
 logger = structlog.get_logger()
 
 _MODEL_NAME = "structflo-cser"
+
+
+def _raise_deleted(page_id: UUID) -> NoReturn:
+    msg = f"Page {page_id} is deleted"
+    raise AggregateNotFoundError(msg)
 
 
 class ExtractCompoundMentionsUseCase:
@@ -81,11 +86,15 @@ class ExtractCompoundMentionsUseCase:
             label_confidence=result.label_confidence,
         )
 
-    async def execute(self, page_id: UUID) -> Result[PageResponse, AppError]:
+    async def execute(  # noqa: PLR0911
+        self, page_id: UUID
+    ) -> Result[PageResponse, AppError]:
         try:
             logger.info("extract_compound_mentions_start", page_id=str(page_id))
 
             page = self.page_repository.get_by_id(page_id)
+            if page.is_deleted:
+                _raise_deleted(page_id)
             artifact = self.artifact_repository.get_by_id(page.artifact_id)
 
             render_key = cser_render_key(artifact.workspace_id, page.artifact_id, page.index)
@@ -118,12 +127,18 @@ class ExtractCompoundMentionsUseCase:
                 page_index=page.index,
             )
 
-            raw_results: list[CserCompoundResult] = await asyncio.to_thread(
-                self.cser_service.extract_compounds_from_pdf_page,
-                storage_key=render_pdf_key(artifact),
-                page_index=page.index,
-                render_key=render_key,
-            )
+            try:
+                raw_results: list[CserCompoundResult] = await asyncio.to_thread(
+                    self.cser_service.extract_compounds_from_pdf_page,
+                    storage_key=render_pdf_key(artifact),
+                    page_index=page.index,
+                    render_key=render_key,
+                )
+            except TimeoutError as e:
+                logger.warning(
+                    "extract_compound_mentions_timeout", page_id=str(page_id), error=str(e)
+                )
+                return Failure(AppError("cser_timeout", str(e)))
 
             compound_mentions = [
                 mention
@@ -141,18 +156,31 @@ class ExtractCompoundMentionsUseCase:
             # Reload right before the write: CSER above can run for minutes while
             # other enrichments save to the page stream, which left our copy stale.
             def apply_mentions(fresh_page: Page) -> bool:
+                if fresh_page.is_deleted:
+                    return False
                 fresh_page.update_compound_mentions(compound_mentions)
                 return True
 
-            page = commit(self.page_repository, page_id, apply_mentions) or page
+            saved_page = commit(self.page_repository, page_id, apply_mentions)
+            if saved_page is None:
+                _raise_deleted(page_id)
+            page = saved_page
 
             result = PageMapper.to_page_response(page)
 
             if self.external_event_publisher:
-                await self.external_event_publisher.notify_page_updated(
-                    result,
-                    sub_type="CompoundMentionsUpdated",
-                )
+                # Already saved: failing here would run CSER again for the same result.
+                try:
+                    await self.external_event_publisher.notify_page_updated(
+                        result,
+                        sub_type="CompoundMentionsUpdated",
+                    )
+                except Exception as e:
+                    logger.exception(
+                        "extract_compound_mentions_publish_failed",
+                        page_id=str(page_id),
+                        error=str(e),
+                    )
 
             logger.info("extract_compound_mentions_success", page_id=str(page_id))
             return Success(result)

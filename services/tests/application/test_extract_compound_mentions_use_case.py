@@ -45,6 +45,7 @@ class FakePage:
         self.id = uuid4()
         self.artifact_id = artifact_id
         self.index = 3
+        self.is_deleted = False
         self.human_corrections = {"compound_mentions": {}} if corrected else {}
         self.compound_mentions: list = []
         self.updated_with: list | None = None
@@ -206,3 +207,57 @@ async def test_persistent_conflict_is_reported_not_swallowed(artifact, monkeypat
 
     assert result.failure().category == "concurrency"
     assert repo.saved == []
+
+
+@pytest.fixture
+def mapped(monkeypatch):
+    monkeypatch.setattr(
+        "application.use_cases.compound_use_cases.PageMapper.to_page_response",
+        lambda p: SimpleNamespace(artifact_id=p.artifact_id),
+    )
+
+
+@pytest.mark.usefixtures("mapped")
+async def test_publish_failure_does_not_fail_a_saved_extraction(artifact) -> None:
+    class Down:
+        async def notify_page_updated(self, *_a, **_k) -> None:
+            raise BufferError("Local: Queue full")
+
+    use_case = _use_case(FakePage(artifact.id), artifact, FakeCser())
+    use_case.external_event_publisher = Down()
+
+    assert isinstance(await use_case.execute(uuid4()), Success)
+    assert use_case.page_repository.saved == 1
+
+
+async def test_timed_out_page_is_not_retried(artifact) -> None:
+    from infrastructure.temporal.activities.errors import failure_to_application_error
+
+    class Stuck(FakeCser):
+        def extract_compounds_from_pdf_page(self, **_k):
+            raise TimeoutError("cser child exceeded 540s")
+
+    result = await _use_case(FakePage(artifact.id), artifact, Stuck()).execute(uuid4())
+
+    assert failure_to_application_error(result.failure()).non_retryable is True
+
+
+async def test_deleted_page_costs_no_inference(artifact) -> None:
+    page, cser = FakePage(artifact.id), FakeCser()
+    page.is_deleted = True
+    result = await _use_case(page, artifact, cser).execute(uuid4())
+    assert result.failure().category == "not_found"
+    assert cser.extract_calls == []
+
+
+async def test_page_deleted_while_cser_runs_is_not_saved(artifact) -> None:
+    page = FakePage(artifact.id)
+
+    class Deletes(FakeCser):
+        def extract_compounds_from_pdf_page(self, **_k):
+            page.is_deleted = True
+            return []
+
+    use_case = _use_case(page, artifact, Deletes())
+    assert (await use_case.execute(uuid4())).failure().category == "not_found"
+    assert use_case.page_repository.saved == 0

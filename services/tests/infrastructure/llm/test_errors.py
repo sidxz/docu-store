@@ -50,7 +50,7 @@ def test_429_is_rate_limited_and_retryable() -> None:
     assert err.retryable is True
 
 
-@pytest.mark.parametrize("exc", [RuntimeError("boom"), ConnectionError()])
+@pytest.mark.parametrize("exc", [RuntimeError("boom"), ValueError()])
 def test_unknown_errors_are_not_classified(exc: BaseException) -> None:
     assert classify(exc) is None
 
@@ -62,6 +62,18 @@ def test_timeout_errors_are_retryable_and_sanitized() -> None:
     assert err.retryable is True
     assert "timed out" in str(err)
     assert "foundry.example" not in str(err)
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [
+        (httpx.ReadTimeout("slow"), LLMTimeoutError),
+        (httpx.ConnectError("refused"), LLMServiceError),
+        (ConnectionError("Failed to connect to Ollama"), LLMServiceError),
+    ],
+)
+def test_network_errors_outside_the_openai_sdk_are_typed(exc, expected) -> None:
+    assert isinstance(classify(exc), expected)
 
 
 def test_connection_and_server_errors_are_retryable() -> None:

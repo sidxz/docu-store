@@ -3,7 +3,7 @@
 openai / anthropic SDK errors carry ``status_code``; google-genai's ``APIError``
 carries ``code``; langextract wraps the SDK error as
 ``InferenceRuntimeError(original=...)``. Anything unrecognised passes through
-untouched (network errors → Temporal's default retry).
+untouched (Temporal's default retry).
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+import httpx
 from openai import APIConnectionError, APITimeoutError
 
 from domain.exceptions import (
@@ -77,9 +78,10 @@ def classify(exc: BaseException) -> LLMError | None:
             break
         if isinstance(cur, LLMError):
             return cur
-        if isinstance(cur, APITimeoutError):
+        if isinstance(cur, (APITimeoutError, httpx.TimeoutException)):
             return LLMTimeoutError("LLM provider request timed out.")
-        if isinstance(cur, APIConnectionError):
+        # The ollama client raises the builtin ConnectionError; anthropic wraps httpx's.
+        if isinstance(cur, (APIConnectionError, httpx.TransportError, ConnectionError)):
             return LLMServiceError("LLM provider connection failed.")
         typed = _classify_status(cur)
         if typed is not None:

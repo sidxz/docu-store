@@ -17,7 +17,8 @@ if TYPE_CHECKING:
 
 # Retrying can't fix these. Everything else (concurrency, internal_error —
 # e.g. Ollama down) gets the workflow's RetryPolicy.
-_NON_RETRYABLE_CATEGORIES = frozenset({"not_found", "validation", "not_ready"})
+# A page that timed out would hold the shared CSER process for as long again.
+_NON_RETRYABLE_CATEGORIES = frozenset({"not_found", "validation", "not_ready", "cser_timeout"})
 
 
 def llm_error_to_application_error(exc: LLMError) -> ApplicationError:
