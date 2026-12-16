@@ -106,15 +106,18 @@ class WorkflowOrchestrator(Protocol):
     async def start_artifact_summarization_workflow(
         self,
         artifact_id: UUID,
+        *,
+        wait_for_last_page: bool = False,
     ) -> None:
         """Start the sliding-window LLM summarization workflow for an artifact.
 
-        Should only be called after all pages of the artifact are summarized.
         Uses ALLOW_DUPLICATE id-reuse policy so the workflow re-runs when triggered
-        again (e.g. after a page is re-summarized).
+        again (e.g. after a page is re-summarized), also while it is running.
 
         Args:
             artifact_id: Unique identifier of the artifact to summarize
+            wait_for_last_page: One page has no summary yet; give it a moment to
+                arrive (and trigger this again) before summarizing without it
 
         Raises:
             May raise implementation-specific exceptions on workflow start failure.
@@ -207,8 +210,8 @@ class WorkflowOrchestrator(Protocol):
 
         Re-embeds all pages with full contextual prefixes in one batch.
 
-        Returns False when Temporal refused the start (already running,
-        unreachable).
+        One that is already running goes round again. Returns False when Temporal
+        refused the start (unreachable).
 
         Args:
             artifact_id: Unique identifier of the artifact.

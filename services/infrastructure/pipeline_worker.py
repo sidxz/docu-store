@@ -247,6 +247,7 @@ async def run(worker_name: str = "pipeline_worker") -> None:
                                 summarization_result = (
                                     await trigger_artifact_summarization_use_case.execute(
                                         artifact_id=domain_event.artifact_id,
+                                        page_id=domain_event.originator_id,
                                     )
                                 )
 

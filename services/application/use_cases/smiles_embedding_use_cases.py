@@ -7,6 +7,7 @@ from returns.result import Failure, Result, Success
 
 from application.dtos.errors import AppError
 from application.dtos.smiles_embedding_dtos import SmilesEmbeddingDTO
+from application.services.aggregate_commit import commit
 from domain.exceptions import AggregateNotFoundError
 from domain.value_objects.embedding_metadata import EmbeddingMetadata, EmbeddingType
 
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from application.ports.compound_vector_store import CompoundVectorStore
     from application.ports.embedding_generator import EmbeddingGenerator
     from application.ports.repositories.page_repository import PageRepository
+    from domain.aggregates.page import Page
 
 logger = structlog.get_logger()
 
@@ -121,9 +123,13 @@ class EmbedCompoundSmilesUseCase:
                 generated_at=first.generated_at,
                 embedding_type=EmbeddingType.SMILES,
             )
-            page.update_smiles_embedding_metadata(smiles_embedding_metadata)
 
-            self.page_repository.save(page)
+            # Reload right before the write: other workflows update the page meanwhile.
+            def apply_metadata(fresh: Page) -> bool:
+                fresh.update_smiles_embedding_metadata(smiles_embedding_metadata)
+                return True
+
+            commit(self.page_repository, page_id, apply_metadata)
 
             logger.info(
                 "embed_compound_smiles_success",

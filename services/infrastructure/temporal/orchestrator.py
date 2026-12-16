@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import structlog
 from temporalio.client import Client, WorkflowFailureError
+from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError, RPCStatusCode
 
 if TYPE_CHECKING:
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 from application.dtos.workflow_dtos import TemporalWorkflowInfo
 from application.ports.workflow_orchestrator import WorkflowOrchestrator
 from infrastructure.config import settings
+from infrastructure.temporal.workflows.rerun import TRIGGERED_AGAIN
 
 logger = structlog.get_logger()
 
@@ -113,6 +115,8 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 task_queue="artifact_processing",  # Same queue as other workflows
             )
             logger.info("embedding_workflow_started", page_id=str(page_id), skip_sparse=skip_sparse)
+        except WorkflowAlreadyStartedError:
+            logger.info("workflow_already_running", workflow_id=workflow_id)
         except Exception as e:
             logger.exception(
                 "failed_to_start_embedding_workflow",
@@ -142,6 +146,8 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 task_queue="artifact_processing",
             )
             logger.info("compound_extraction_workflow_started", page_id=str(page_id))
+        except WorkflowAlreadyStartedError:
+            logger.info("workflow_already_running", workflow_id=workflow_id)
         except Exception as e:
             logger.exception(
                 "failed_to_start_compound_extraction_workflow",
@@ -163,6 +169,7 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 "EmbedCompoundSmilesWorkflow",
                 str(page_id),
                 id=workflow_id,
+                rerun_if_running=True,
                 task_queue="artifact_processing",
             )
             logger.info("smiles_embedding_workflow_started", page_id=str(page_id))
@@ -189,6 +196,7 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 "ReconcileCompoundLabelsWorkflow",
                 str(page_id),
                 id=workflow_id,
+                rerun_if_running=True,
                 task_queue="artifact_processing",
                 id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
             )
@@ -217,6 +225,8 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 task_queue=settings.temporal_llm_task_queue,
             )
             logger.info("page_summarization_workflow_started", page_id=str(page_id))
+        except WorkflowAlreadyStartedError:
+            logger.info("workflow_already_running", workflow_id=workflow_id)
         except Exception as e:
             logger.exception(
                 "failed_to_start_page_summarization_workflow",
@@ -227,6 +237,8 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
     async def start_artifact_summarization_workflow(
         self,
         artifact_id: UUID,
+        *,
+        wait_for_last_page: bool = False,
     ) -> None:
         """Start the artifact summarization workflow.
 
@@ -242,8 +254,9 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
         try:
             await self._start_workflow(
                 "ArtifactSummarizationWorkflow",
-                str(artifact_id),
+                args=[str(artifact_id), wait_for_last_page],
                 id=workflow_id,
+                rerun_if_running=True,
                 task_queue=settings.temporal_llm_task_queue,
                 id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
             )
@@ -269,6 +282,7 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 "PageSummaryEmbeddingWorkflow",
                 str(page_id),
                 id=workflow_id,
+                rerun_if_running=True,
                 task_queue="artifact_processing",
             )
             logger.info("page_summary_embedding_workflow_started", page_id=str(page_id))
@@ -295,6 +309,7 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 "ArtifactSummaryEmbeddingWorkflow",
                 str(artifact_id),
                 id=workflow_id,
+                rerun_if_running=True,
                 task_queue="artifact_processing",
                 id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
             )
@@ -331,6 +346,8 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 artifact_id=str(artifact_id),
                 page_id=str(page_id),
             )
+        except WorkflowAlreadyStartedError:
+            logger.info("workflow_already_running", workflow_id=workflow_id)
         except Exception as e:
             logger.exception(
                 "failed_to_start_doc_metadata_extraction_workflow",
@@ -356,6 +373,8 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
             )
             logger.info("ner_extraction_workflow_started", page_id=str(page_id))
+        except WorkflowAlreadyStartedError:
+            logger.info("workflow_already_running", workflow_id=workflow_id)
         except Exception as e:
             logger.exception(
                 "failed_to_start_ner_extraction_workflow",
@@ -376,6 +395,7 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 "ArtifactTagAggregationWorkflow",
                 str(artifact_id),
                 id=workflow_id,
+                rerun_if_running=True,
                 task_queue="artifact_processing",
                 id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
             )
@@ -403,6 +423,7 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 "BatchReEmbedArtifactPagesWorkflow",
                 str(artifact_id),
                 id=workflow_id,
+                rerun_if_running=True,
                 task_queue="artifact_processing",
                 id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
             )
@@ -436,6 +457,8 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 task_queue="artifact_processing",
             )
             logger.info("artifact_parse_workflow_started", artifact_id=str(artifact_id))
+        except WorkflowAlreadyStartedError:
+            logger.info("workflow_already_running", workflow_id=workflow_id)
         except Exception as e:
             logger.exception(
                 "failed_to_start_artifact_parse_workflow",
@@ -467,6 +490,9 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 artifact_id=str(artifact_id),
             )
             return True
+        except WorkflowAlreadyStartedError:
+            logger.info("workflow_already_running", workflow_id=workflow_id)
+            return False
         except Exception as e:
             logger.exception(
                 "failed_to_start_batch_reembed_smiles_workflow",
@@ -499,6 +525,9 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
                 artifact_id=str(artifact_id),
             )
             return True
+        except WorkflowAlreadyStartedError:
+            logger.info("workflow_already_running", workflow_id=workflow_id)
+            return False
         except Exception as e:
             logger.exception(
                 "failed_to_start_batch_reembed_summaries_workflow",
@@ -571,11 +600,34 @@ class TemporalWorkflowOrchestrator(WorkflowOrchestrator):
     ) -> dict[str, TemporalWorkflowInfo]:
         return await self.get_workflow_statuses(pipeline_workflow_ids(artifact_id, page_ids))
 
-    async def _start_workflow(self, *args: Any, id: str, **kwargs: Any) -> None:  # noqa: A002 — mirrors temporalio's kwarg
+    async def _start_workflow(
+        self,
+        *args: Any,
+        id: str,  # noqa: A002 — mirrors temporalio's kwarg
+        rerun_if_running: bool = False,
+        **kwargs: Any,
+    ) -> None:
         """Every workflow start funnels through here so a subscriber (the status
         cache) learns which id was just (re)started.
+
+        ``rerun_if_running`` is for workflows built on ``RerunIfTriggered``: one that
+        is already running is told to go round again instead of raising.
         """
-        await self._client.start_workflow(*args, id=id, **kwargs)
+        while True:
+            try:
+                await self._client.start_workflow(*args, id=id, **kwargs)
+                break
+            except WorkflowAlreadyStartedError:
+                if not rerun_if_running:
+                    raise
+            try:
+                await self._client.get_workflow_handle(id).signal(TRIGGERED_AGAIN)
+            except RPCError as e:
+                if e.status != RPCStatusCode.NOT_FOUND:
+                    raise
+                continue  # it finished in between, so it can be started
+            logger.info("workflow_rerun_requested", workflow_id=id)
+            return
         if self.on_workflow_started is not None:
             await self.on_workflow_started(id)
 

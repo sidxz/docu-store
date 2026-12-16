@@ -9,6 +9,7 @@ from returns.result import Failure, Success
 
 from application.use_cases.smiles_embedding_use_cases import EmbedCompoundSmilesUseCase
 from domain.aggregates.page import Page
+from domain.exceptions import ConcurrencyError
 from domain.value_objects.compound_mention import CompoundMention
 from tests.mocks import (
     MockCompoundVectorStore,
@@ -152,6 +153,30 @@ class TestEmbedCompoundSmilesUseCase:
         assert saved_page.smiles_embedding_metadata is not None
         assert saved_page.smiles_embedding_metadata.embedding_type == "smiles"
         assert saved_page.smiles_embedding_metadata.model_name == "chemberta"
+
+    async def test_a_page_changed_meanwhile_is_reloaded_not_failed(self) -> None:
+        """The vectors are written already; a save conflict must not redo them."""
+
+        class _ChangedOnce(MockPageRepository):
+            conflicts = 1
+
+            def save(self, page: Page) -> None:
+                if self.conflicts:
+                    self.conflicts -= 1
+                    raise ConcurrencyError("Stream position of last event is 5 not 4")
+                super().save(page)
+
+        page = _page_with_compounds([_make_valid_compound()])
+        repo, vector_store = _ChangedOnce(), MockCompoundVectorStore()
+        repo.pages[page.id] = page
+
+        result = await EmbedCompoundSmilesUseCase(
+            repo, MockEmbeddingGenerator(), vector_store
+        ).execute(page.id)
+
+        assert isinstance(result, Success)
+        assert repo.save_called
+        assert len(vector_store.upsert_calls) == 1
 
     @pytest.mark.asyncio
     async def test_model_name_in_dto(self) -> None:

@@ -121,8 +121,8 @@ class FakePageReadModel(PageReadModel):
     ) -> list[PageResponse]:
         return [self._pages[pid] for pid in page_ids if pid in self._pages]
 
-    async def count_pages_with_summaries(self, artifact_id: UUID) -> int:
-        return 0
+    async def pages_with_summaries(self, artifact_id: UUID) -> set[UUID]:
+        return set()
 
     async def get_pages_by_artifact_ids(
         self,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+import structlog
 
 from infrastructure.temporal.orchestrator import TemporalWorkflowOrchestrator
 
@@ -82,3 +83,64 @@ async def test_only_temporal_not_found_reads_as_not_found() -> None:
 
     assert await status(RPCError("gone", RPCStatusCode.NOT_FOUND, b"")) == "NOT_FOUND"
     assert await status(RPCError("down", RPCStatusCode.UNAVAILABLE, b"")) == "UNKNOWN"
+
+
+class _BusyClient:
+    """Temporal while a workflow runs; ``finishes`` ends it between start and signal."""
+
+    def __init__(self, finishes: bool = False) -> None:
+        self.running, self.finishes = True, finishes
+        self.signals: list[str] = []
+        self.started = 0
+
+    async def start_workflow(self, *args, id, **kwargs) -> None:  # noqa: A002, ANN002, ANN003
+        from temporalio.exceptions import WorkflowAlreadyStartedError
+
+        if self.running:
+            raise WorkflowAlreadyStartedError(id, "SomeWorkflow")
+        self.started += 1
+
+    def get_workflow_handle(self, workflow_id):  # noqa: ANN001, ANN201
+        return self
+
+    async def signal(self, name: str) -> None:
+        from temporalio.service import RPCError, RPCStatusCode
+
+        if self.finishes:
+            self.running = False
+            raise RPCError("workflow execution already completed", RPCStatusCode.NOT_FOUND, b"")
+        self.signals.append(name)
+
+
+async def test_a_running_workflow_is_told_to_go_round_again() -> None:
+    from uuid import uuid4
+
+    client = _BusyClient()
+    with structlog.testing.capture_logs() as logs:
+        await TemporalWorkflowOrchestrator(client=client).start_artifact_tag_aggregation_workflow(
+            artifact_id=uuid4()
+        )
+    assert client.signals == ["triggered_again"]
+    assert {entry["log_level"] for entry in logs} == {"info"}
+
+
+async def test_a_workflow_that_finishes_before_the_signal_is_started() -> None:
+    from uuid import uuid4
+
+    client = _BusyClient(finishes=True)
+    await TemporalWorkflowOrchestrator(client=client).start_artifact_tag_aggregation_workflow(
+        artifact_id=uuid4()
+    )
+    assert (client.signals, client.started) == ([], 1)
+
+
+async def test_a_duplicate_start_of_costly_work_is_skipped_and_is_no_error() -> None:
+    from uuid import uuid4
+
+    client = _BusyClient()
+    with structlog.testing.capture_logs() as logs:
+        orch = TemporalWorkflowOrchestrator(client=client)
+        await orch.start_compound_extraction_workflow(page_id=uuid4())
+        assert await orch.start_batch_reembed_smiles_workflow(artifact_id=uuid4()) is False
+    assert client.signals == []
+    assert [(e["event"], e["log_level"]) for e in logs] == [("workflow_already_running", "info")] * 2

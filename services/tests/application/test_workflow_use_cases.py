@@ -33,6 +33,7 @@ from domain.aggregates.artifact import Artifact
 from domain.aggregates.page import Page
 from domain.value_objects.artifact_type import ArtifactType
 from domain.value_objects.mime_type import MimeType
+from domain.value_objects.summary_candidate import SummaryCandidate
 from tests.mocks import (
     MockArtifactRepository,
     MockPageReadModel,
@@ -223,79 +224,60 @@ class TestTriggerArtifactTagAggregationUseCase:
 
 
 class TestTriggerArtifactSummarizationUseCase:
-    @pytest.mark.asyncio
-    async def test_triggers_when_all_pages_summarized(self) -> None:
-        artifact, _pages = _make_artifact_with_pages(3)
-        artifact_repo = MockArtifactRepository()
+    """Pages are named by index; the event is always about the last one in ``have``."""
+
+    async def _run(
+        self,
+        n_pages: int,
+        have: list[int],
+        projected: list[int],
+        deleted: list[int] = [],  # noqa: B006
+        error: Exception | None = None,
+    ) -> list[bool]:
+        artifact, pages = _make_artifact_with_pages(n_pages)
+        artifact_repo, page_repo = MockArtifactRepository(), MockPageRepository()
         artifact_repo.save(artifact)
-        orchestrator = MockWorkflowOrchestrator()
-        # 2 summaries visible in read model + current page = 3 total
-        read_model = MockPageReadModel(summary_count=2)
-
-        use_case = TriggerArtifactSummarizationUseCase(
+        for i, page in enumerate(pages):
+            if i in have:
+                page.update_summary_candidate(SummaryCandidate(summary=f"page {i}"))
+            if i not in deleted:
+                page_repo.save(page)
+        orchestrator = MockWorkflowOrchestrator(raise_on_call=error)
+        result = await TriggerArtifactSummarizationUseCase(
             artifact_repository=artifact_repo,
-            page_read_model=read_model,
+            page_repository=page_repo,
+            page_read_model=MockPageReadModel(summarized={pages[i].id for i in projected}),
             workflow_orchestrator=orchestrator,
-        )
+        ).execute(artifact_id=artifact.id, page_id=pages[have[-1]].id if have else uuid4())
+        calls = orchestrator.artifact_summarization_calls
+        assert (result is None) == (calls == [])
+        assert all(called == artifact.id for called, _ in calls)
+        return [wait for _, wait in calls]
 
-        result = await use_case.execute(artifact_id=artifact.id)
+    async def test_starts_at_once_when_every_page_has_a_summary(self) -> None:
+        assert await self._run(3, have=[0, 1, 2], projected=[0, 1, 2]) == [False]
 
-        assert result is not None
-        assert isinstance(result, WorkflowStartedResponse)
-        assert orchestrator.artifact_summarization_calls == [artifact.id]
+    async def test_waits_for_the_one_page_that_is_missing(self) -> None:
+        """Not without it, but a page that failed for good must not block the summary."""
+        assert await self._run(3, have=[0, 1], projected=[0, 1]) == [True]
+        assert await self._run(3, have=[0, 1], projected=[0]) == [True]
 
-    @pytest.mark.asyncio
+    async def test_a_read_model_that_lags_does_not_hide_finished_pages(self) -> None:
+        assert await self._run(4, have=[0, 1, 2, 3], projected=[]) == [False]
+        assert await self._run(4, have=[0, 1, 2], projected=[0]) == [True]
+
     async def test_skips_when_pages_not_ready(self) -> None:
-        artifact, _pages = _make_artifact_with_pages(5)
-        artifact_repo = MockArtifactRepository()
-        artifact_repo.save(artifact)
-        orchestrator = MockWorkflowOrchestrator()
-        # Only 2 of 5 pages have summaries — not enough
-        read_model = MockPageReadModel(summary_count=2)
+        assert await self._run(5, have=[0, 1], projected=[0, 1]) == []
 
-        use_case = TriggerArtifactSummarizationUseCase(
-            artifact_repository=artifact_repo,
-            page_read_model=read_model,
-            workflow_orchestrator=orchestrator,
-        )
+    async def test_a_deleted_page_is_not_waited_for(self) -> None:
+        assert await self._run(3, have=[0, 1], projected=[0, 1], deleted=[2]) == [False]
 
-        result = await use_case.execute(artifact_id=artifact.id)
-
-        assert result is None
-        assert orchestrator.artifact_summarization_calls == []
-
-    @pytest.mark.asyncio
     async def test_skips_when_no_pages(self) -> None:
-        artifact, _ = _make_artifact_with_pages(0)
-        artifact_repo = MockArtifactRepository()
-        artifact_repo.save(artifact)
-        orchestrator = MockWorkflowOrchestrator()
+        assert await self._run(0, have=[], projected=[]) == []
 
-        use_case = TriggerArtifactSummarizationUseCase(
-            artifact_repository=artifact_repo,
-            page_read_model=MockPageReadModel(),
-            workflow_orchestrator=orchestrator,
-        )
-
-        result = await use_case.execute(artifact_id=artifact.id)
-
-        assert result is None
-
-    @pytest.mark.asyncio
     async def test_propagates_orchestrator_exception(self) -> None:
-        artifact, _pages = _make_artifact_with_pages(1)
-        artifact_repo = MockArtifactRepository()
-        artifact_repo.save(artifact)
-        orchestrator = MockWorkflowOrchestrator(raise_on_call=RuntimeError("timeout"))
-
-        use_case = TriggerArtifactSummarizationUseCase(
-            artifact_repository=artifact_repo,
-            page_read_model=MockPageReadModel(summary_count=1),
-            workflow_orchestrator=orchestrator,
-        )
-
         with pytest.raises(RuntimeError, match="timeout"):
-            await use_case.execute(artifact_id=artifact.id)
+            await self._run(1, have=[0], projected=[], error=RuntimeError("timeout"))
 
 
 class TestTriggerDocMetadataExtractionUseCase:

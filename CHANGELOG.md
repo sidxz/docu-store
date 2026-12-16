@@ -4,6 +4,11 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+### Fixed
+- A document's summary covers all its pages. It could start while the last page was still being summarized and leave that page out.
+- Tags, labels, embeddings and summaries that change while a workflow is already working on the document are picked up by one more run of it. The change was dropped when it arrived at the wrong moment.
+- Starting a workflow that is already running is no longer logged as an error, and saving a page that changed meanwhile no longer repeats its structure embedding.
+
 ## [2.4.1] - 2026-12-16
 
 Released as `services-v2.4.1`.

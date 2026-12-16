@@ -94,14 +94,16 @@ class MongoReadRepository(
         pages.sort(key=lambda p: p.index)
         return pages
 
-    async def count_pages_with_summaries(self, artifact_id: UUID) -> int:
-        """Count pages belonging to an artifact that have a non-empty summary."""
-        return await self.pages.count_documents(
+    async def pages_with_summaries(self, artifact_id: UUID) -> set[UUID]:
+        """Ids of the artifact's pages that have a non-empty summary."""
+        cursor = self.pages.find(
             {
                 "artifact_id": str(artifact_id),
                 "summary_candidate.summary": {"$exists": True, "$ne": ""},
             },
+            {"page_id": 1},
         )
+        return {UUID(doc["page_id"]) async for doc in cursor}
 
     async def get_pages_by_artifact_ids(
         self,

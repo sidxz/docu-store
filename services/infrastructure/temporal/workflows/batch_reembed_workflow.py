@@ -9,9 +9,11 @@ from datetime import timedelta
 from temporalio import workflow
 from temporalio.common import RetryPolicy
 
+from infrastructure.temporal.workflows.rerun import RerunIfTriggered
+
 
 @workflow.defn(name="BatchReEmbedArtifactPagesWorkflow")
-class BatchReEmbedArtifactPagesWorkflow:
+class BatchReEmbedArtifactPagesWorkflow(RerunIfTriggered):
     """Batch re-embed all pages of an artifact with full context prefixes."""
 
     @workflow.run
@@ -27,7 +29,7 @@ class BatchReEmbedArtifactPagesWorkflow:
             backoff_coefficient=2.0,
         )
 
-        result = await workflow.execute_activity(
+        result = await self.run_until_current(
             "batch_reembed_artifact_pages",
             artifact_id,
             start_to_close_timeout=timedelta(minutes=30),

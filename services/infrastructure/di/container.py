@@ -832,6 +832,7 @@ def create_container() -> Container:
     )
     container[TriggerArtifactSummarizationUseCase] = lambda c: TriggerArtifactSummarizationUseCase(
         artifact_repository=c[ArtifactRepository],
+        page_repository=c[PageRepository],
         page_read_model=c[PageReadModel],
         workflow_orchestrator=c[WorkflowOrchestrator],
     )

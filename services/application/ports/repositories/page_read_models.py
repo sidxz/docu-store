@@ -23,8 +23,8 @@ class PageReadModel(ABC):
         pass
 
     @abstractmethod
-    async def count_pages_with_summaries(self, artifact_id: UUID) -> int:
-        """Count pages belonging to an artifact that have a non-empty summary."""
+    async def pages_with_summaries(self, artifact_id: UUID) -> set[UUID]:
+        """Ids of the artifact's pages that have a non-empty summary."""
 
     @abstractmethod
     async def get_pages_by_artifact_ids(

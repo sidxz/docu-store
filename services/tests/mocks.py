@@ -544,10 +544,10 @@ class MockPageReadModel:
     def __init__(
         self,
         pages: dict[UUID, Any] | None = None,
-        summary_count: int = 0,
+        summarized: set[UUID] | None = None,
     ) -> None:
         self._pages = pages or {}
-        self._summary_count = summary_count
+        self._summarized = summarized or set()
 
     async def get_page_by_id(self, page_id: UUID, workspace_id: UUID | None = None) -> Any:
         return self._pages.get(page_id)
@@ -566,15 +566,8 @@ class MockPageReadModel:
     async def list_pages(self, *args: Any, **kwargs: Any) -> list:
         return list(self._pages.values())
 
-    async def count_pages_with_summaries(self, artifact_id: UUID) -> int:
-        if self._summary_count > 0:
-            return self._summary_count
-        return sum(
-            1
-            for p in self._pages.values()
-            if getattr(p, "artifact_id", None) == str(artifact_id)
-            and getattr(p, "summary_candidate", None)
-        )
+    async def pages_with_summaries(self, artifact_id: UUID) -> set[UUID]:
+        return set(self._summarized)
 
     async def get_pages_for_cser_export(
         self,
@@ -639,7 +632,7 @@ class MockWorkflowOrchestrator:
         self.compound_extraction_calls: list[UUID] = []
         self.smiles_embedding_calls: list[UUID] = []
         self.page_summarization_calls: list[UUID] = []
-        self.artifact_summarization_calls: list[UUID] = []
+        self.artifact_summarization_calls: list[tuple[UUID, bool]] = []
         self.artifact_tag_aggregation_calls: list[UUID] = []
         self.doc_metadata_calls: list[dict] = []
         self.ner_extraction_calls: list[UUID] = []
@@ -667,10 +660,12 @@ class MockWorkflowOrchestrator:
             raise self.raise_on_call
         self.page_summarization_calls.append(page_id)
 
-    async def start_artifact_summarization_workflow(self, artifact_id: UUID) -> None:
+    async def start_artifact_summarization_workflow(
+        self, artifact_id: UUID, *, wait_for_last_page: bool = False
+    ) -> None:
         if self.raise_on_call:
             raise self.raise_on_call
-        self.artifact_summarization_calls.append(artifact_id)
+        self.artifact_summarization_calls.append((artifact_id, wait_for_last_page))
 
     async def start_artifact_tag_aggregation_workflow(self, artifact_id: UUID) -> None:
         if self.raise_on_call:

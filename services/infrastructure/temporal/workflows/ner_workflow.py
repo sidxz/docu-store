@@ -3,6 +3,8 @@ from datetime import timedelta
 from temporalio import workflow
 from temporalio.common import RetryPolicy
 
+from infrastructure.temporal.workflows.rerun import RerunIfTriggered
+
 
 @workflow.defn(name="NERExtractionWorkflow")
 class NERExtractionWorkflow:
@@ -34,7 +36,7 @@ class NERExtractionWorkflow:
 
 
 @workflow.defn(name="ArtifactTagAggregationWorkflow")
-class ArtifactTagAggregationWorkflow:
+class ArtifactTagAggregationWorkflow(RerunIfTriggered):
     """Aggregate NER tags from all pages into artifact-level tags."""
 
     @workflow.run
@@ -46,7 +48,7 @@ class ArtifactTagAggregationWorkflow:
             backoff_coefficient=2.0,
         )
 
-        result = await workflow.execute_activity(
+        result = await self.run_until_current(
             "aggregate_artifact_tags",
             artifact_id,
             start_to_close_timeout=timedelta(minutes=5),
