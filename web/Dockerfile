@@ -61,6 +61,6 @@ ARG NEXT_PUBLIC_BASE_PATH=""
 ENV NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- "http://localhost:15000${NEXT_PUBLIC_BASE_PATH}/api/health" || exit 1
+  CMD wget -qO- "http://127.0.0.1:15000${NEXT_PUBLIC_BASE_PATH}/api/health" || exit 1
 
 CMD ["node", "apps/portal/server.js"]

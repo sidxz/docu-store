@@ -72,8 +72,8 @@ RUN v="$(dpkg-query -W -f='${Version}' libreoffice-core)" && \
 # points are created up front: a fresh named volume takes its owner from the
 # image, and a path the image lacks is mounted root-owned and unwritable.
 RUN useradd -r -u 1000 -m docustore && \
-    mkdir -p /data/blobs /home/docustore/.cache/huggingface && \
-    chown -R docustore:docustore /data/blobs /home/docustore/.cache
+    mkdir -p /app/logs /data/blobs /home/docustore/.cache/huggingface && \
+    chown -R docustore:docustore /app/logs /data/blobs /home/docustore/.cache
 USER docustore
 
 EXPOSE 8000
