@@ -11,6 +11,10 @@
 #
 # The application stack (docker-compose.prod.yml) connects via the
 # shared "docu-store" overlay network.
+#
+# EventStoreDB, Temporal, Qdrant and the Temporal, Kafka and Qdrant UIs have no
+# login, so their ports are commented out. Publish one only where every machine
+# that can reach this host may read and change everything in it.
 
 services:
 
@@ -68,8 +72,8 @@ services:
       EVENTSTORE_START_STANDARD_PROJECTIONS: "true"
       EVENTSTORE_INSECURE: "true"
       EVENTSTORE_ENABLE_ATOM_PUB_OVER_HTTP: "true"
-    ports:
-      - "${ESDB_PORT:-2114}:2113"
+    # ports:
+    # - "${ESDB_PORT:-2114}:2113"
     volumes:
       - eventstoredb-data:/var/lib/eventstore
     networks:
@@ -188,8 +192,8 @@ services:
       POSTGRES_USER: temporal
       POSTGRES_PWD: ${TEMPORAL_POSTGRES_PASSWORD}
       POSTGRES_SEEDS: postgres
-    ports:
-      - "${TEMPORAL_PORT:-7234}:7233"
+    # ports:
+    # - "${TEMPORAL_PORT:-7234}:7233"
     networks:
       - docu-store
     deploy:
@@ -226,8 +230,8 @@ services:
 
   qdrant:
     image: qdrant/qdrant:v1.16.2
-    ports:
-      - "${QDRANT_PORT:-6333}:6333"
+    # ports:
+    # - "${QDRANT_PORT:-6333}:6333"
     volumes:
       - qdrant-data:/qdrant/storage
     networks:
@@ -508,8 +512,8 @@ services:
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_CORS_ORIGINS: http://localhost:3000
-    ports:
-      - "${TEMPORAL_UI_PORT:-8233}:8080"
+    # ports:
+    # - "${TEMPORAL_UI_PORT:-8233}:8080"
     networks:
       - docu-store
     restart: unless-stopped
@@ -529,8 +533,8 @@ services:
     environment:
       KAFKA_CLUSTERS_0_NAME: docu-store
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
-    ports:
-      - "${KAFKA_UI_PORT:-5051}:8080"
+    # ports:
+    # - "${KAFKA_UI_PORT:-5051}:8080"
     networks:
       - docu-store
     restart: unless-stopped
@@ -544,8 +548,8 @@ services:
 
   qdrant-ui:
     image: qdrant/qdrant-web-ui:latest
-    ports:
-      - "${QDRANT_UI_PORT:-6334}:80"
+    # ports:
+    # - "${QDRANT_UI_PORT:-6334}:80"
     environment:
       QDRANT_URL: http://qdrant:6333
     networks:

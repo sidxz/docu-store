@@ -64,6 +64,7 @@ logs/
 
 # Local development
 .env.local
+.env.prod
 .env.*.local
 services/coverage.xml
 
