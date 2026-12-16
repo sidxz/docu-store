@@ -4,6 +4,10 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-16
+
+Released as `services-v2.7.1`. Use it with `web-v2.2.0`.
+
 ### Changed
 - Logs also leave out single compound names, structures RDKit rejects, and search text repeated in error messages.
 
@@ -11,7 +15,7 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 - The document list loads again. The API rejected the sort order the portal and the CLI send.
 - Chats with TAMU AI can look things up more than once per question.
 - The chat latency chart on the Stats page works on Azure DocumentDB.
-- The services image starts without `LOG_DIR`, and the portal's health check works on hosts with IPv6.
+- The services image starts without `LOG_DIR`, and the portal's health check in `docker-compose.prod.yml` works on hosts with IPv6.
 
 ## [2.7.0] - 2026-12-16
 
