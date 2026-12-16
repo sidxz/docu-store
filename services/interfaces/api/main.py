@@ -312,7 +312,7 @@ def create_app() -> FastAPI:
     # it must NOT require an authz token, so it is excluded from the middleware.
     duar.protect(
         app,
-        exclude_paths=["/health", "/docs", "/openapi.json", "/search/health", "/auth/mint"],
+        exclude_paths=["/health", "/docs", "/openapi.json", "/auth/mint"],
     )
 
     # CORS middleware — added last so it runs first (wraps everything, including auth errors)

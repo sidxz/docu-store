@@ -18,6 +18,7 @@ import structlog
 from application.dtos.chat_dtos import AgentEvent
 from infrastructure.chat.utils import extract_cited_indices
 from infrastructure.config import settings
+from infrastructure.llm.errors import user_text
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -330,5 +331,5 @@ class ThinkingAgent:
             log.exception("chat.thinking.error", error=str(exc))
             yield AgentEvent(
                 type="error",
-                error_message=f"An error occurred: {exc!s}",
+                error_message=user_text(exc),
             )

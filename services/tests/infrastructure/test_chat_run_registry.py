@@ -154,7 +154,8 @@ async def test_pipeline_exception_emits_error_frame():
     await run.task
     assert run.done is True
     assert "event: error\n" in run.events[-1]
-    assert "llm exploded" in run.events[-1]
+    assert "Something went wrong" in run.events[-1]
+    assert "llm exploded" not in run.events[-1]  # only in the log
 
 
 async def test_evicted_after_ttl():

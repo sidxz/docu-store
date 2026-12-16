@@ -845,7 +845,7 @@ class ToolRegistry:
             results, summary, events = await tool.execute(args, workspace_id, allowed_artifact_ids)
         except Exception as exc:
             log.warning("tool.execution_failed", tool=tool_name, error=str(exc))
-            return [], f"Tool {tool_name} failed: {exc!s}", []
+            return [], f"Tool {tool_name} failed ({type(exc).__name__})", []
 
         await self._fill_artifact_metadata(results, workspace_id)
         return results, summary, events

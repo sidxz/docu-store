@@ -586,7 +586,7 @@ class InfrastructureHealthChecker:
                 device=self._settings.embedding_device,
                 model_name=self._settings.embedding_model_name,
                 inference_ok=False,
-                error=str(e),
+                error=_error_kind("Text Embedding", e),
             )
 
     async def _check_smiles_embedding(self) -> ModelStatus:
@@ -606,7 +606,7 @@ class InfrastructureHealthChecker:
                 device=self._settings.smiles_embedding_device,
                 model_name=self._settings.smiles_embedding_model_name,
                 inference_ok=False,
-                error=str(e),
+                error=_error_kind("SMILES Embedding (ChemBERTa)", e),
             )
 
     async def _check_reranker(self) -> ModelStatus:
@@ -636,13 +636,19 @@ class InfrastructureHealthChecker:
                 device=self._settings.reranker_device,
                 model_name=self._settings.reranker_model_name,
                 inference_ok=False,
-                error=str(e),
+                error=_error_kind("Reranker", e),
             )
 
 
 # ---------------------------------------------------------------------------
 # Pure functions (no instance state needed)
 # ---------------------------------------------------------------------------
+
+
+def _error_kind(row: str, e: Exception) -> str:
+    """What a failed row shows. The text can name hosts and paths, so it is only logged."""
+    logger.warning("health.check_failed", row=row, error=str(e))
+    return type(e).__name__
 
 
 async def _timed_check(name: str, coro: object) -> ServiceStatus:
@@ -667,7 +673,7 @@ async def _timed_check(name: str, coro: object) -> ServiceStatus:
             name=name,
             status="unhealthy",
             latency_ms=round((time.monotonic() - t0) * 1000, 1),
-            error=str(e),
+            error=_error_kind(name, e),
         )
 
 

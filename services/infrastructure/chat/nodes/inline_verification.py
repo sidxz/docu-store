@@ -145,7 +145,7 @@ class InlineVerificationNode:
 
         except (json.JSONDecodeError, Exception) as exc:
             log.warning("chat.inline_verification.llm_fallback", error=str(exc))
-            fallback_summary = f"LLM verification failed: {exc!s}"
+            fallback_summary = f"LLM verification failed ({type(exc).__name__})"
             return GroundingResult(
                 is_grounded=True,
                 confidence=0.5,

@@ -23,6 +23,7 @@ from uuid import UUID, uuid4
 import structlog
 
 from application.dtos.chat_dtos import AgentEvent
+from infrastructure.llm.errors import user_text
 
 logger = structlog.get_logger()
 
@@ -106,7 +107,7 @@ class ChatRunRegistry:
                 conversation_id=str(run.conversation_id),
                 error=str(exc),
             )
-            self._emit(run, AgentEvent(type="error", error_message=str(exc)))
+            self._emit(run, AgentEvent(type="error", error_message=user_text(exc)))
         finally:
             run.done = True
             for q in run.subscribers:

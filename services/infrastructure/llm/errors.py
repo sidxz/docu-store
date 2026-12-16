@@ -90,6 +90,17 @@ def classify(exc: BaseException) -> LLMError | None:
     return None
 
 
+def user_text(exc: BaseException) -> str:
+    """What a chat user may read about a failed answer; the exception itself is only logged.
+
+    Our own LLM errors are written for people, except a bad request: that one quotes
+    the provider.
+    """
+    if isinstance(exc, LLMError) and not isinstance(exc, LLMBadRequestError):
+        return str(exc)
+    return "Something went wrong while answering. Please try again."
+
+
 @contextmanager
 def translate_provider_errors() -> Iterator[None]:
     """Re-raise provider SDK failures as LLMError subclasses; pass everything else through."""

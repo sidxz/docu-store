@@ -640,7 +640,7 @@ class PlotLiteratureTool:
             verdicts = await classify_stance(self._stance_llm, claim, hits)
         except Exception as exc:
             log.warning("tool.literature.stance_failed", error=str(exc))
-            failed_msg = f"Stance classification failed: {exc}. Answer without the panel."
+            failed_msg = "Stance classification failed. Answer without the panel."
             raise _PanelRefusedError(failed_msg) from exc
         if not verdicts:
             unusable_msg = "The stance classifier returned nothing usable. Answer without the panel."

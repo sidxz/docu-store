@@ -28,6 +28,7 @@ from infrastructure.chat.models import GroundingResult
 from infrastructure.chat.utils import extract_cited_indices
 from infrastructure.config import settings
 from infrastructure.llm.answer_formatting_context import answer_formatting_enabled
+from infrastructure.llm.errors import user_text
 from infrastructure.llm.token_counter import get_active_counter
 
 if TYPE_CHECKING:
@@ -502,7 +503,7 @@ class ThinkingAgent:
             log.exception("chat.thinking.error", error=str(exc))
             yield AgentEvent(
                 type="error",
-                error_message=f"An error occurred: {exc!s}",
+                error_message=user_text(exc),
             )
 
     async def _expand_author_mentions(

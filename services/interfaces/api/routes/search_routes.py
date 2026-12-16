@@ -18,15 +18,10 @@ from application.dtos.search_dtos import (
     SummarySearchResponse,
 )
 from application.dtos.smiles_embedding_dtos import CompoundSearchRequest, CompoundSearchResponse
-from application.ports.compound_vector_store import CompoundVectorStore
-from application.ports.embedding_generator import EmbeddingGenerator
-from application.ports.summary_vector_store import SummaryVectorStore
-from application.ports.vector_store import VectorStore
 from application.ports.workflow_orchestrator import WorkflowOrchestrator
 from application.use_cases.embedding_use_cases import SearchSimilarPagesUseCase
 from application.use_cases.search_use_cases import HierarchicalSearchUseCase, SearchSummariesUseCase
 from application.use_cases.smiles_search_use_cases import SearchSimilarCompoundsUseCase
-from infrastructure.embeddings.chemberta_generator import ChemBertaEmbeddingGenerator
 from interfaces.api.middleware import handle_use_case_errors
 from interfaces.api.routes.helpers import (
     get_allowed_artifact_ids as _get_allowed_artifact_ids,
@@ -142,7 +137,7 @@ async def generate_embedding_for_page(
         logger.exception("failed_to_trigger_embedding", page_id=str(page_id), error=str(e))
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to start embedding workflow: {e!s}",
+            detail="Failed to start embedding workflow",
         ) from e
 
 
@@ -310,37 +305,3 @@ async def hierarchical_search(
         search_latency_ms=latency_ms,
     )
     return unwrapped
-
-
-@router.get("/health", status_code=status.HTTP_200_OK)
-async def search_health(
-    container: Annotated[Container, Depends(get_container)],
-) -> dict[str, str | dict]:
-    """Check health of search/embedding services (text, compound, and summary)."""
-    generator = container[EmbeddingGenerator]
-    vector_store = container[VectorStore]
-    chemberta = container[ChemBertaEmbeddingGenerator]
-    compound_store = container[CompoundVectorStore]
-    summary_store = container[SummaryVectorStore]
-
-    try:
-        model_info = await generator.get_model_info()
-        collection_info = await vector_store.get_collection_info()
-        smiles_model_info = await chemberta.get_model_info()
-        compound_collection_info = await compound_store.get_compound_collection_info()
-        summary_collection_info = await summary_store.get_collection_info()
-    except Exception as e:
-        logger.exception("search_health_check_failed", error=str(e))
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Search services unhealthy: {e!s}",
-        ) from e
-    else:
-        return {
-            "status": "healthy",
-            "text_embedding_model": model_info,
-            "text_vector_store": collection_info,
-            "smiles_embedding_model": smiles_model_info,
-            "compound_vector_store": compound_collection_info,
-            "summary_vector_store": summary_collection_info,
-        }

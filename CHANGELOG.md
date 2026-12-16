@@ -4,7 +4,15 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-16
+
+Released as `services-v2.6.0`.
+
+### Changed
+- A failed row on the Status page shows the kind of error, for example `ConnectionError`. Chat errors, failed chat steps and a failed embedding start are shorter too. The full text is in the container logs.
+
 ### Removed
+- `GET /search/health`. Use `GET /health` for probes; admins have the Status page.
 - Settings that nothing read: `API_HOST`, `API_PORT`, `CHAT_MAX_HISTORY_MESSAGES`, `BROWSE_DEFAULT_CATEGORY_LIMIT` and the four `EVAL_JUDGE_*`. A deployment that still sets them is not affected. `API_PORT` still sets the host port in `docker-compose.prod.yml`.
 
 ## [2.5.0] - 2026-12-16
