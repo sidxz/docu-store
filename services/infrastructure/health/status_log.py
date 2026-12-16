@@ -93,8 +93,7 @@ class StatusLogHandler(logging.Handler):
             self.handleError(record)
 
     def _add(self, record: logging.LogRecord) -> None:
-        event, summary, details = _describe(record)
-        event, summary, details = (self._mask(text) for text in (event, summary, details))
+        event, summary, details = _describe(record, self._mask)
         level = "error" if record.levelno >= logging.ERROR else "warning"
         now = datetime.now(tz=UTC)
 
@@ -173,8 +172,11 @@ def _group_id(parts: list[str]) -> str:
     return hashlib.sha256(_VARIABLE.sub("#", "\0".join(parts)).encode()).hexdigest()
 
 
-def _describe(record: logging.LogRecord) -> tuple[str, str, str]:
-    """``(event, one-line summary, full details)`` of a structlog or stdlib record."""
+def _describe(
+    record: logging.LogRecord, mask: Callable[[str], str]
+) -> tuple[str, str, str]:
+    """``(event, one-line summary, full details)`` of a structlog or stdlib record, masked."""
+    searched: list[str] = []
     if isinstance(record.msg, dict):  # structlog, see ProcessorFormatter.wrap_for_formatter
         fields = dict(record.msg)
         event = str(fields.pop("event", ""))
@@ -184,9 +186,6 @@ def _describe(record: logging.LogRecord) -> tuple[str, str, str]:
         searched = [str(fields.pop(k)) for k in _USER_TEXT_FIELDS if fields.get(k)]
         # Masking one or two letters would garble the whole message.
         searched = [value for value in searched if len(value) > 2]
-        if searched:  # an error can repeat it, e.g. inside the URL that failed
-            event, trace = _without(searched, event), _without(searched, trace)
-            fields = {k: _without(searched, str(v)) for k, v in fields.items()}
     else:
         event, fields, trace = record.getMessage(), {}, ""
         if context := _TEMPORAL_SUFFIX.search(event):
@@ -194,6 +193,14 @@ def _describe(record: logging.LogRecord) -> tuple[str, str, str]:
             fields = getattr(record, "temporal_activity", None) or {"context": context[1]}
         if record.exc_info and record.exc_info[0] is not None:
             trace = logging.Formatter().formatException(record.exc_info)
+
+    def clean(text: str) -> str:
+        # Credentials first: removing a search for "sk-" would leave the rest of a key.
+        # An error can repeat the search, e.g. inside the URL that failed.
+        return _without(searched, mask(text))
+
+    event, trace = clean(event), clean(trace)
+    fields = {k: clean(str(v)) for k, v in fields.items()}
 
     error = str(fields.get("error") or "") or (trace.strip().splitlines() or [""])[-1]
     others = " ".join(f"{k}={v}" for k, v in fields.items() if k != "error")

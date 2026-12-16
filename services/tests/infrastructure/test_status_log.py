@@ -132,6 +132,16 @@ def test_search_text_is_left_out(log, handler, sink) -> None:
     assert "ValueError" in str(sink.batches)
 
 
+def test_a_search_cannot_uncover_part_of_a_key(log, handler, sink) -> None:
+    for search in ("sk-", "hunter2"):
+        _structlog(log).error(
+            "search_failed", query=search, error="bad key sk-proj-1234567890 hunter2-hunter2"
+        )
+    handler.flush()
+    assert "1234567890" not in str(sink.batches)
+    assert "-hunter2" not in str(sink.batches)
+
+
 def test_undecodable_text_can_be_stored(log, handler, sink) -> None:
     import bson
 
