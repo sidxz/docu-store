@@ -56,8 +56,10 @@ class FakeReadModel:
         self,
         source_uri: str,
         workspace_id: UUID | None = None,
+        allowed_artifact_ids: list[UUID] | None = None,
     ) -> UUID | None:
         self.queried.append(source_uri)
+        self.allowed = allowed_artifact_ids
         return self._existing
 
 
@@ -121,6 +123,14 @@ async def test_a_paper_already_here_is_a_conflict_not_a_second_copy(hits):
     # The point of the check is the work it avoids, so assert the work.
     assert client.pdf_fetches == 0
     assert saga.calls == []
+
+
+async def test_dedup_only_asks_about_documents_the_caller_can_open(hits):
+    read_model, mine = FakeReadModel(), [uuid4()]
+    await _use_case(FakeClient(hits[CC_BY]), FakeSaga(), read_model).execute(
+        source="MED", external_id=CC_BY, allowed_artifact_ids=mine
+    )
+    assert read_model.allowed == mine
 
 
 async def test_dedup_matches_on_the_same_uri_that_gets_stored(hits):

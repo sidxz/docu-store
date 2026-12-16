@@ -18,8 +18,9 @@ class ArtifactReadModel(ABC):
         self,
         source_uri: str,
         workspace_id: UUID | None = None,
+        allowed_artifact_ids: list[UUID] | None = None,
     ) -> UUID | None:
-        """The artifact already holding this source, if any.
+        """The artifact already holding this source, if any the caller can open.
 
         Returns the id alone rather than the artifact: the only caller asks in
         order to decide whether to fetch and ingest, and hydrating pages to

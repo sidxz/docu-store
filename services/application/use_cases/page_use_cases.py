@@ -8,9 +8,11 @@ from returns.result import Result, Success
 from application.mappers.page_mappers import PageMapper
 from application.use_cases._guards import (
     handle_domain_errors,
+    require_artifact_workspace,
     require_editor,
     require_page_workspace,
 )
+from application.use_cases.artifact_use_cases import cleanup_page_stores
 from domain.aggregates.page import Page
 
 if TYPE_CHECKING:
@@ -23,9 +25,12 @@ if TYPE_CHECKING:
         PageResponse,
     )
     from application.ports.auth import AuthContext
+    from application.ports.compound_vector_store import CompoundVectorStore
     from application.ports.external_event_publisher import ExternalEventPublisher
     from application.ports.repositories.artifact_repository import ArtifactRepository
     from application.ports.repositories.page_repository import PageRepository
+    from application.ports.summary_vector_store import SummaryVectorStore
+    from application.ports.vector_store import VectorStore
     from domain.value_objects.summary_candidate import SummaryCandidate
     from domain.value_objects.tag_mention import TagMention
     from domain.value_objects.text_mention import TextMention
@@ -60,8 +65,9 @@ class CreatePageUseCase:
             artifact_id=str(request.artifact_id),
             page_name=request.name,
         )
-        # Ensure artifact exists before creating a page
-        self.artifact_repository.get_by_id(request.artifact_id)
+        # The parent must exist, and be in the caller's own workspace.
+        artifact = self.artifact_repository.get_by_id(request.artifact_id)
+        require_artifact_workspace(auth, artifact)
 
         # Page identity NEVER comes from the request body (it may be HTTP-bound, so it is
         # spoofable). Authenticated callers get it from auth. The explicit workspace_id/
@@ -239,17 +245,21 @@ class UpdateSummaryCandidateUseCase:
 
 
 class DeletePageUseCase:
-    """Delete a page."""
+    """Delete a page, and what search holds for it."""
 
     def __init__(
         self,
         page_repository: PageRepository,
         artifact_repository: ArtifactRepository,
         external_event_publisher: ExternalEventPublisher | None = None,
+        vector_store: VectorStore | None = None,
+        compound_vector_store: CompoundVectorStore | None = None,
+        summary_vector_store: SummaryVectorStore | None = None,
     ) -> None:
         self.page_repository = page_repository
         self.artifact_repository = artifact_repository
         self.external_event_publisher = external_event_publisher
+        self._search_stores = (vector_store, compound_vector_store, summary_vector_store)
 
     @handle_domain_errors
     async def execute(
@@ -274,6 +284,8 @@ class DeletePageUseCase:
 
         if self.external_event_publisher:
             await self.external_event_publisher.notify_page_deleted(page_id)
+
+        await cleanup_page_stores(page_id, *self._search_stores)
 
         logger.info("delete_page_use_case_success", page_id=str(page_id))
         return Success(None)

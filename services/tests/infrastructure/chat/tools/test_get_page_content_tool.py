@@ -69,3 +69,19 @@ async def test_own_workspace_page_is_returned() -> None:
 
     assert len(results) == 1
     assert results[0].expanded_text == "confidential body"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("allowed", [[], [uuid4()]])
+async def test_a_page_outside_the_callers_documents_is_refused(allowed) -> None:
+    """An empty list means "no documents", not "no restriction"."""
+    ws = uuid4()
+    pid, aid = uuid4(), uuid4()
+    tool = GetPageContentTool(_WorkspaceScopedPages(_page(pid, aid), page_ws=ws))
+
+    results, summary, _ = await tool.execute(
+        {"page_id": str(pid)}, workspace_id=ws, allowed_artifact_ids=allowed
+    )
+
+    assert results == []
+    assert "confidential" not in summary

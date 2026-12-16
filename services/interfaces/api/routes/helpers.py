@@ -60,6 +60,12 @@ def _map_app_error_to_http_exception(error: AppError) -> HTTPException:  # noqa:
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=error.message,
         )
+    if error.category == "unavailable":
+        # A service we depend on did not answer; the same request may work later.
+        return HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=error.message,
+        )
     if error.category == "storage_full":
         # A plain 413, as the body-size middleware sends: the portal's uploader
         # shows `detail` for 4xx and retries 5xx.
@@ -91,19 +97,18 @@ def require_literature_enabled() -> None:
 async def get_allowed_artifact_ids(auth: RequestAuth) -> list[UUID] | None:
     """Get artifact IDs the user can access, or None for full access.
 
-    Calls Duar's accessible() endpoint. Returns None (no filtering)
-    when the user has full access or when Duar is unavailable (graceful
-    degradation to workspace-only filtering).
+    None is only ever an explicit grant. An empty list means "no documents", and
+    a lookup Duar did not answer is a 503: there is no safe list to fall back to.
     """
     try:
         ids, has_full_access = await auth.accessible("artifact", "view")
-    except Exception:
+    except Exception as exc:
         logger.warning("permission_accessible_failed", exc_info=True)
-        return None
-    else:
-        if has_full_access:
-            return None
-        return ids
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not check your document permissions. Try again in a moment.",
+        ) from exc
+    return None if has_full_access else ids
 
 
 async def require_workspace_artifact(

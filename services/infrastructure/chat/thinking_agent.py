@@ -118,7 +118,9 @@ class ThinkingAgent:
 
             # Expand partial author names via tag dictionary prefix search
             if plan.author_mentions:
-                plan = await self._expand_author_mentions(plan, workspace_id)
+                plan = await self._expand_author_mentions(
+                    plan, workspace_id, allowed_artifact_ids
+                )
 
             planning_ms = int((time.monotonic() - t1) * 1000)
             ner_desc = ", ".join(
@@ -510,6 +512,7 @@ class ThinkingAgent:
         self,
         plan: QueryPlan,
         workspace_id: UUID,
+        allowed_artifact_ids: list[UUID] | None,
     ) -> QueryPlan:
         """Expand partial author names (e.g. 'Tanya') to full names ('Tanya Parish')
         using tag dictionary prefix search.
@@ -521,6 +524,7 @@ class ThinkingAgent:
                     query=name,
                     workspace_id=workspace_id,
                     limit=5,
+                    allowed_artifact_ids=allowed_artifact_ids,
                 )
                 # Keep author-type suggestions that start with the partial name
                 matches = [
@@ -531,7 +535,7 @@ class ThinkingAgent:
                 ]
                 log.info(
                     "chat.thinking.author_suggest",
-                    name=name,
+                    author=name,
                     matches=matches,
                 )
                 if matches:
@@ -543,7 +547,7 @@ class ThinkingAgent:
             except Exception:
                 log.warning(
                     "chat.thinking.author_expand_failed",
-                    name=name,
+                    author=name,
                     exc_info=True,
                 )
                 expanded.append(name)

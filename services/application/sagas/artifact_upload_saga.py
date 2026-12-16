@@ -12,6 +12,8 @@ from application.dtos.errors import AppError
 from domain.value_objects.mime_type import MimeType
 
 if TYPE_CHECKING:
+    from uuid import UUID
+
     from application.dtos.artifact_dtos import ArtifactResponse
     from application.dtos.blob_dtos import UploadBlobRequest, UploadBlobResponse
     from application.ports.auth import AuthContext
@@ -68,9 +70,37 @@ class ArtifactUploadSaga:
 
         blob_response: UploadBlobResponse = blob_result.unwrap()
 
-        # Step 2: Create artifact (parse triggered asynchronously via Artifact.Created event)
+        artifact_id = blob_response.artifact_id
+
+        # Step 2: Record who can see it, before the document exists. Duar denies
+        # everyone a document it has no record of, the uploader included, so a
+        # failure here fails the upload rather than leaving one nobody can open.
+        try:
+            await self.permission_registrar.register_resource(
+                resource_type="artifact",
+                resource_id=artifact_id,
+                workspace_id=auth.workspace_id,
+                owner_id=auth.user_id,
+                visibility=upload_req.visibility,
+            )
+        except Exception:
+            log.warning(
+                "saga.permission_registration_failed",
+                artifact_id=str(artifact_id),
+                exc_info=True,
+            )
+            await self._discard(auth.workspace_id, artifact_id)
+            return Failure(
+                AppError(
+                    "unavailable",
+                    "Could not record who can see this document, so it was not uploaded. "
+                    "Try again in a moment.",
+                ),
+            )
+
+        # Step 3: Create artifact (parse triggered asynchronously via Artifact.Created event)
         create_artifact_request = CreateArtifactRequest(
-            artifact_id=blob_response.artifact_id,
+            artifact_id=artifact_id,
             source_uri=blob_response.source_uri,
             source_filename=blob_response.filename,
             artifact_type=upload_req.artifact_type,
@@ -86,26 +116,21 @@ class ArtifactUploadSaga:
             source_size_bytes=blob_response.size_bytes,
         )
         if isinstance(artifact_result, Failure):
+            await self._discard(auth.workspace_id, artifact_id)
             return artifact_result
 
         artifact_response = artifact_result.unwrap()
 
-        # Step 3: Register artifact with permission system (best-effort)
-        if auth:
-            try:
-                await self.permission_registrar.register_resource(
-                    resource_type="artifact",
-                    resource_id=artifact_response.artifact_id,
-                    workspace_id=auth.workspace_id,
-                    owner_id=auth.user_id,
-                    visibility=upload_req.visibility,
-                )
-            except Exception:
-                log.warning(
-                    "saga.permission_registration_failed",
-                    artifact_id=str(artifact_response.artifact_id),
-                    exc_info=True,
-                )
-
         # ponytail: pages intentionally empty — parse workflow fires on Artifact.Created
         return Success(artifact_response)
+
+    async def _discard(self, workspace_id: UUID, artifact_id: UUID) -> None:
+        """Undo the steps before the document existed. Best effort: nothing refers to them."""
+        try:
+            await self.permission_registrar.deregister_resource("artifact", artifact_id)
+        except Exception:
+            log.warning("saga.discard_permission_failed", artifact_id=str(artifact_id), exc_info=True)
+        try:
+            await asyncio.to_thread(self.upload_blob.discard, workspace_id, artifact_id)
+        except Exception:
+            log.warning("saga.discard_blob_failed", artifact_id=str(artifact_id), exc_info=True)

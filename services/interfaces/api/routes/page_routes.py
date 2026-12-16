@@ -50,7 +50,9 @@ from interfaces.api.middleware import handle_use_case_errors
 from interfaces.api.routes.helpers import (
     ensure_within_quota,
     require_action,
+    require_artifact_permission,
     require_page_permission,
+    require_workspace_artifact,
     require_workspace_page,
 )
 from interfaces.dependencies import get_auth, get_container
@@ -82,9 +84,13 @@ async def create_page(
     Returns:
         201 Created: Page successfully created
         400 Bad Request: Validation error
+        403 Forbidden: The caller may not edit the parent document
+        404 Not Found: No such document in this workspace
         500 Internal Server Error: Infrastructure failure (DB unavailable, etc.)
 
     """
+    await require_workspace_artifact(request.artifact_id, auth, container)
+    await require_artifact_permission(request.artifact_id, auth, "edit")
     # Page creation cascades into LLM enrichment (NER/summarization) — quota-gated.
     await ensure_within_quota(auth, container)
     use_case = container[CreatePageUseCase]

@@ -53,7 +53,8 @@ async def repo():
     ])
     # The dictionary spans every artifact, visible or not.
     await repo.tag_dictionary.insert_many([
-        {"workspace_id": WS, "entity_type": et, "tag": tag, "artifact_ids": ids}
+        {"workspace_id": WS, "entity_type": et, "tag": tag, "tag_normalized": tag,
+         "artifact_ids": ids, "artifact_count": len(ids)}
         for et, tag, ids in [
             ("compound_name", "btz-043", [str(SEEN)]),
             ("compound_name", "tba-7371", [str(HIDDEN)]),
@@ -93,3 +94,40 @@ async def test_unrestricted_caller_counts_the_whole_workspace(repo):
         "author": (2, 2),
         "date": (2, 2),
     }
+
+
+def _tags(rows):
+    return [(r["entity_type"], r["tag"]) for r in rows]
+
+
+async def test_suggestions_come_from_visible_artifacts_only(repo):
+    assert _tags(await repo.suggest_tags("tba", WS, allowed_artifact_ids=[SEEN])) == []
+    assert _tags(await repo.suggest_tags("lee", WS, allowed_artifact_ids=[SEEN])) == []
+    assert _tags(await repo.suggest_tags("btz", WS, allowed_artifact_ids=[SEEN])) == [
+        ("compound_name", "btz-043")
+    ]
+    assert _tags(await repo.suggest_tags("inha", WS, allowed_artifact_ids=[])) == []
+    assert _tags(await repo.suggest_tags("tba", WS)) == [("compound_name", "tba-7371")]
+
+
+async def test_popular_tags_count_visible_artifacts_only(repo):
+    rows = await repo.get_popular_tags(WS, entity_type="target", allowed_artifact_ids=[SEEN])
+    assert rows == [{"entity_type": "target", "tag": "inha", "artifact_count": 1}]
+    rows = await repo.get_popular_tags(WS, entity_type="author", allowed_artifact_ids=[SEEN])
+    assert _tags(rows) == [("author", "rath")]
+    assert await repo.get_popular_tags(WS, allowed_artifact_ids=[]) == []
+
+
+async def test_popular_tags_rank_by_the_visible_count(repo):
+    # Widely used, but only once among the caller's documents.
+    mine = [uuid4(), uuid4()]
+    await repo.tag_dictionary.insert_many([
+        {"workspace_id": WS, "entity_type": "disease", "tag": tag, "artifact_ids": ids,
+         "artifact_count": len(ids), "tag_normalized": tag}
+        for tag, ids in [
+            ("common elsewhere", [str(mine[0]), *(str(uuid4()) for _ in range(5))]),
+            ("common here", [str(m) for m in mine]),
+        ]
+    ])
+    rows = await repo.get_popular_tags(WS, "disease", limit=1, allowed_artifact_ids=mine)
+    assert rows == [{"entity_type": "disease", "tag": "common here", "artifact_count": 2}]

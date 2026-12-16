@@ -55,11 +55,13 @@ async def get_popular_tags(
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ) -> list[dict]:
     """Return the most popular tags, optionally filtered by entity_type."""
+    allowed = await _get_allowed_artifact_ids(auth)
     read_model = container[TagDictionaryReadModel]
     return await read_model.get_popular_tags(
         workspace_id=auth.workspace_id,
         entity_type=entity_type,
         limit=limit,
+        allowed_artifact_ids=allowed,
     )
 
 

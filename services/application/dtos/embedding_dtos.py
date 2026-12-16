@@ -86,7 +86,7 @@ class SearchResultDTO(BaseModel):
     )
     text_preview: str | None = Field(
         default=None,
-        description="Preview of the page text (if available from read model)",
+        description="Start of the page text (if available from read model)",
     )
     artifact_name: str | None = Field(
         default=None,
@@ -106,7 +106,6 @@ class ArtifactDetailsDTO(BaseModel):
     source_filename: str | None = Field(None, description="Original filename of the artifact")
     artifact_type: str = Field(..., description="Classification type of the artifact")
     mime_type: str = Field(..., description="MIME type of the artifact")
-    storage_location: str = Field(..., description="Location where the artifact is stored")
     page_count: int = Field(
         default=0,
         description="Number of pages in the artifact",

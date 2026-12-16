@@ -11,6 +11,7 @@ from application.dtos.smiles_embedding_dtos import (
     CompoundSearchResponse,
     CompoundSearchResultDTO,
 )
+from application.use_cases.search_use_cases import artifact_page_ids
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -101,8 +102,11 @@ class SearchSimilarCompoundsUseCase:
             # 5. Enrich with artifact metadata
             result_dtos = []
             for result in search_results:
-                artifact = await self.artifact_read_model.get_artifact_by_id(result.artifact_id)
-                artifact_name = artifact.source_filename if artifact else None
+                artifact = await self.artifact_read_model.get_artifact_by_id(
+                    result.artifact_id, workspace_id=workspace_id
+                )
+                if artifact is None or result.page_id not in artifact_page_ids(artifact):
+                    continue  # a vector that outlasted its page
 
                 result_dtos.append(
                     CompoundSearchResultDTO(
@@ -114,7 +118,7 @@ class SearchSimilarCompoundsUseCase:
                         page_id=result.page_id,
                         page_index=result.page_index,
                         artifact_id=result.artifact_id,
-                        artifact_name=artifact_name,
+                        artifact_name=artifact.source_filename,
                     ),
                 )
 

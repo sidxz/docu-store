@@ -71,6 +71,7 @@ class IngestLiteratureUseCase:
         external_id: str,
         visibility: str = "private",
         auth: AuthContext | None = None,
+        allowed_artifact_ids: list[UUID] | None = None,
     ) -> Result[ArtifactResponse, AppError]:
         try:
             hit = await self._client.fetch_one(source, external_id)
@@ -95,7 +96,11 @@ class IngestLiteratureUseCase:
             )
 
         workspace_id: UUID | None = auth.workspace_id if auth else None
-        existing = await self._artifacts.find_artifact_id_by_source_uri(hit.url, workspace_id)
+        # Only copies the caller can open count. Someone else's private copy is not
+        # reported, and does not stop this caller from having their own.
+        existing = await self._artifacts.find_artifact_id_by_source_uri(
+            hit.url, workspace_id, allowed_artifact_ids
+        )
         if existing is not None:
             # Not an error. The caller asked for this paper to be in the library
             # and it is, so say where rather than spending a fetch and a parse

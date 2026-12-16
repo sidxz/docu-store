@@ -52,7 +52,6 @@ class SummarySearchResultDTO(BaseModel):
     summary_text: str | None = None
     artifact_title: str | None = None
     page_index: int | None = None
-    metadata: dict = Field(default_factory=dict)
 
 
 class SummarySearchResponse(BaseModel):

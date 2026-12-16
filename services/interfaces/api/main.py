@@ -316,10 +316,12 @@ def create_app() -> FastAPI:
     )
 
     # CORS middleware — added last so it runs first (wraps everything, including auth errors)
+    # Callers authenticate with headers they add themselves, never with cookies, so
+    # any origin may call but no browser attaches a user's credentials for it.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],  # Configure properly for production
-        allow_credentials=True,
+        allow_origins=["*"],
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )

@@ -84,6 +84,7 @@ class FakeArtifactReadModel(ArtifactReadModel):
         self,
         source_uri: str,
         workspace_id: UUID | None = None,
+        allowed_artifact_ids: list[UUID] | None = None,
     ) -> UUID | None:
         return next(
             (a.artifact_id for a in self._artifacts.values() if a.source_uri == source_uri),
@@ -471,8 +472,10 @@ class TestPageRoutes:
         )
         create_use_case = FakeUseCase(Success(response_dto))
 
+        parent = SimpleNamespace(artifact_id=artifact_id)
         client = make_client(
             {
+                ArtifactReadModel: FakeArtifactReadModel({artifact_id: parent}),
                 CreatePageUseCase: create_use_case,
                 CheckTokenQuotaUseCase: FakeUseCase(Success(None)),
             },

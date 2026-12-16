@@ -23,6 +23,7 @@ from interfaces.api.routes.helpers import (
     ensure_llm_configured,
     ensure_terms_accepted,
     ensure_within_quota,
+    get_allowed_artifact_ids,
     require_action,
     require_literature_enabled,
 )
@@ -124,4 +125,5 @@ async def ingest_literature(
         external_id=request.external_id,
         visibility=request.visibility,
         auth=auth,
+        allowed_artifact_ids=await get_allowed_artifact_ids(auth),
     )

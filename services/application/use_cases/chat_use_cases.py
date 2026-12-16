@@ -52,9 +52,14 @@ log = structlog.get_logger(__name__)
 
 def carried_forward_citations(
     history: list[ChatMessageDTO],
+    allowed_artifact_ids: list[UUID] | None = None,
 ) -> list[SourceCitationDTO] | None:
     """Citations the agent should carry into the next turn: the sources of the
     most recent *grounded* assistant message, or None.
+
+    Access may have changed since that answer, so documents outside
+    ``allowed_artifact_ids`` (None = full access) are dropped. Literature sources
+    are public papers with no permission record, and always stay.
 
     Shared with the evaluation harness so a benchmark run cannot silently
     differ from production on which citations get seeded into retrieval.
@@ -66,7 +71,12 @@ def carried_forward_citations(
             and msg.query_context is not None
             and msg.query_context.grounded
         ):
-            return msg.sources
+            if allowed_artifact_ids is None:
+                return msg.sources
+            allowed = set(allowed_artifact_ids)
+            return [
+                c for c in msg.sources if c.source_type == "literature" or c.artifact_id in allowed
+            ] or None
     return None
 
 
@@ -422,7 +432,7 @@ class SendMessageUseCase:
             history = await self._repo.get_recent_messages(conversation_id, limit=10)
 
             # Extract previous citations from last grounded assistant message
-            previous_citations = carried_forward_citations(history)
+            previous_citations = carried_forward_citations(history, allowed_artifact_ids)
 
             log.info(
                 "chat.send_message.context",

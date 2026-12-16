@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -186,6 +187,39 @@ class TestSearchSimilarPagesUseCase:
             page_index=0,
         )
 
+    def _read_models(self, artifact_id, *page_ids):
+        artifact = SimpleNamespace(
+            artifact_id=artifact_id,
+            source_filename="paper.pdf",
+            source_uri=None,
+            artifact_type="research_article",
+            mime_type="application/pdf",
+            storage_location="/s/paper.pdf",
+            pages=list(page_ids),
+            tag_mentions=[],
+            summary_candidate=None,
+            title_mention=None,
+            author_mentions=[],
+            presentation_date=None,
+        )
+        pages = {pid: SimpleNamespace(page_id=pid, text_mention=None) for pid in page_ids}
+        return MockPageReadModel(pages), MockArtifactReadModel({artifact_id: artifact})
+
+    @pytest.mark.asyncio
+    async def test_a_hit_whose_page_is_gone_is_dropped(self) -> None:
+        artifact_id, kept, gone = uuid4(), uuid4(), uuid4()
+        store = MockVectorStore(
+            search_results=[
+                self._make_search_result(gone, artifact_id, score=0.95),
+                self._make_search_result(kept, artifact_id, score=0.80),
+            ]
+        )
+        use_case = SearchSimilarPagesUseCase(
+            MockEmbeddingGenerator(), store, *self._read_models(artifact_id, kept)
+        )
+        response = (await use_case.execute(SearchRequest(query_text="q"))).unwrap()
+        assert [r.page_id for r in response.results] == [kept]
+
     @pytest.mark.asyncio
     async def test_success_returns_deduplicated_results(self) -> None:
         page_id = uuid4()
@@ -200,7 +234,7 @@ class TestSearchSimilarPagesUseCase:
         generator = MockEmbeddingGenerator()
 
         use_case = SearchSimilarPagesUseCase(
-            generator, vector_store, MockPageReadModel(), MockArtifactReadModel(),
+            generator, vector_store, *self._read_models(artifact_id, page_id),
         )
         request = SearchRequest(query_text="test query", limit=10)
         result = await use_case.execute(request)
@@ -231,8 +265,6 @@ class TestSearchSimilarPagesUseCase:
         artifact_id = uuid4()
 
         # Build a fake PageResponse-like object with text_mention
-        from types import SimpleNamespace
-
         fake_page = SimpleNamespace(
             page_id=page_id,
             text_mention=SimpleNamespace(text="Page text preview"),
@@ -294,7 +326,7 @@ class TestSearchSimilarPagesUseCase:
 
         vector_store = MockVectorStore(search_results=results)
         use_case = SearchSimilarPagesUseCase(
-            MockEmbeddingGenerator(), vector_store, MockPageReadModel(), MockArtifactReadModel(),
+            MockEmbeddingGenerator(), vector_store, *self._read_models(artifact_id, *page_ids),
         )
         result = await use_case.execute(SearchRequest(query_text="query", limit=3))
 

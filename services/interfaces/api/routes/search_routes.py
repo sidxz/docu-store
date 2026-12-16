@@ -27,6 +27,7 @@ from interfaces.api.routes.helpers import (
     get_allowed_artifact_ids as _get_allowed_artifact_ids,
 )
 from interfaces.api.routes.helpers import (
+    require_page_permission,
     require_workspace_page,
 )
 from interfaces.dependencies import get_auth, get_container, workspace_llm_scope
@@ -123,7 +124,8 @@ async def generate_embedding_for_page(
     """
     logger.info("manual_embedding_trigger", page_id=str(page_id), force=force_regenerate)
 
-    await require_workspace_page(page_id, auth, container)
+    page = await require_workspace_page(page_id, auth, container)
+    await require_page_permission(page, auth, "edit")
     orchestrator = container[WorkflowOrchestrator]
 
     try:

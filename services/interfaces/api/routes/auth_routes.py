@@ -42,4 +42,8 @@ async def mint_authz_token(request: Request) -> JSONResponse:
         data = resp.json()
     except ValueError:
         data = {"detail": resp.text or "Token mint failed"}
-    return JSONResponse(content=data, status_code=resp.status_code)
+    return JSONResponse(
+        content=data,
+        status_code=resp.status_code,
+        headers={"Cache-Control": "no-store"},
+    )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -16,8 +17,11 @@ from application.use_cases.page_use_cases import (
     UpdateTagMentionsUseCase,
     UpdateTextMentionUseCase,
 )
+from domain.aggregates.artifact import Artifact
 from domain.aggregates.page import Page
+from domain.value_objects.artifact_type import ArtifactType
 from domain.value_objects.compound_mention import CompoundMention
+from domain.value_objects.mime_type import MimeType
 from domain.value_objects.summary_candidate import SummaryCandidate
 from domain.value_objects.tag_mention import TagMention
 from domain.value_objects.text_mention import TextMention
@@ -54,6 +58,27 @@ class TestCreatePageUseCase:
         assert response.artifact_id == sample_artifact.id
         assert page_repo.save_called is True
         assert artifact_repo.save_called is True
+
+    @pytest.mark.asyncio
+    async def test_create_page_refuses_a_parent_outside_the_workspace(self) -> None:
+        page_repo, artifact_repo = MockPageRepository(), MockArtifactRepository()
+        parent = Artifact.create(
+            source_uri=None,
+            source_filename="x.pdf",
+            artifact_type=ArtifactType.RESEARCH_ARTICLE,
+            mime_type=MimeType.PDF,
+            storage_location="k",
+            workspace_id=uuid4(),
+        )
+        artifact_repo.save(parent)
+
+        result = await CreatePageUseCase(page_repo, artifact_repo).execute(
+            CreatePageRequest(name="P", artifact_id=parent.id, index=0), auth=FakeAuth()
+        )
+
+        assert isinstance(result, Failure)
+        assert result.failure().category == "not_found"
+        assert page_repo.save_called is False
 
     @pytest.mark.asyncio
     async def test_create_page_uses_explicit_args_when_no_auth(self, sample_artifact) -> None:
@@ -336,6 +361,30 @@ class TestDeletePageUseCase:
         assert isinstance(result, Success)
         assert page_repo.pages[page.id].is_deleted is True
         assert artifact_repo.artifacts[sample_artifact.id].pages == ()
+
+    @pytest.mark.asyncio
+    async def test_delete_page_clears_what_search_holds(self, sample_artifact) -> None:
+        page_repo, artifact_repo = MockPageRepository(), MockArtifactRepository()
+        page = Page.create(name="Page 1", artifact_id=sample_artifact.id)
+        sample_artifact.add_pages([page.id])
+        page_repo.save(page)
+        artifact_repo.save(sample_artifact)
+        vectors, compounds, summaries = AsyncMock(), AsyncMock(), AsyncMock()
+        vectors.delete_page_embedding.side_effect = ConnectionError("store down")
+
+        result = await DeletePageUseCase(
+            page_repo,
+            artifact_repo,
+            vector_store=vectors,
+            compound_vector_store=compounds,
+            summary_vector_store=summaries,
+        ).execute(page.id)
+
+        # One store failing neither undoes the delete nor skips the others.
+        assert isinstance(result, Success)
+        vectors.delete_page_embedding.assert_awaited_once_with(page.id)
+        compounds.delete_compound_embeddings_for_page.assert_awaited_once_with(page.id)
+        summaries.delete_page_summary.assert_awaited_once_with(page.id)
 
     @pytest.mark.asyncio
     async def test_delete_page_not_found(self) -> None:

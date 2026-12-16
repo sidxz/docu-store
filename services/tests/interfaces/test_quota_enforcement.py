@@ -10,6 +10,7 @@ from returns.result import Failure, Success
 
 from application.dtos.chat_dtos import AgentEvent
 from application.dtos.errors import AppError
+from application.ports.repositories.artifact_read_models import ArtifactReadModel
 from application.ports.user_llm_config import NullUserLLMConfigStore
 from application.ports.workspace_chat_settings import WorkspaceChatSettingsStore
 from application.services.llm_scope import UserLLMScope
@@ -60,12 +61,18 @@ def _client(*, quota: FakeQuota, role: str = "editor") -> TestClient:
             WorkspaceChatSettingsStore: UnsetChatSettings(),
             ChatRunRegistry: ChatRunRegistry(),
             UserLLMScope: UserLLMScope(NullUserLLMConfigStore(), enabled=False),
+            ArtifactReadModel: AnyArtifact(),
         },
     )
     app.dependency_overrides[get_auth] = lambda: FakeAuth(
         role=role, user_id=uuid4(), workspace_id=uuid4(),
     )
     return TestClient(app)
+
+
+class AnyArtifact:
+    async def get_artifact_by_id(self, artifact_id, workspace_id=None):
+        return SimpleNamespace(artifact_id=artifact_id, workspace_id=workspace_id)
 
 
 def test_chat_send_blocked_over_limit() -> None:

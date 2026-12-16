@@ -39,6 +39,8 @@ from infrastructure.text_chunkers.block_aware_chunker import (
 
 logger = structlog.get_logger()
 
+_PREVIEW_CHARS = 1000  # of page text returned per search hit
+
 
 def build_chunk_context(
     artifact_title: str | None,
@@ -471,7 +473,9 @@ class SearchSimilarPagesUseCase:
             if self.reranker and search_results:
                 rerank_docs = []
                 for r in search_results:
-                    page = await self.page_read_model.get_page_by_id(r.page_id)
+                    page = await self.page_read_model.get_page_by_id(
+                        r.page_id, workspace_id=workspace_id
+                    )
                     text = ""
                     if page and page.text_mention and page.text_mention.text:
                         text = page.text_mention.text[:2000]
@@ -526,16 +530,20 @@ class SearchSimilarPagesUseCase:
             result_dtos = []
             for result in search_results:
                 # Fetch page details for text preview
-                page = await self.page_read_model.get_page_by_id(result.page_id)
+                page = await self.page_read_model.get_page_by_id(
+                    result.page_id, workspace_id=workspace_id
+                )
                 text_preview = None
                 if page and page.text_mention and page.text_mention.text:
-                    text_preview = page.text_mention.text
+                    text_preview = page.text_mention.text[:_PREVIEW_CHARS]
 
                 # Fetch artifact details
                 artifact = await self.artifact_read_model.get_artifact_by_id(
-                    result.artifact_id,
+                    result.artifact_id, workspace_id=workspace_id
                 )
-                artifact_name = artifact.source_filename if artifact else None
+                if page is None or artifact is None:
+                    continue  # a vector that outlasted its page
+                artifact_name = artifact.source_filename
 
                 # Build full artifact details if available
                 artifact_details = None
@@ -555,7 +563,6 @@ class SearchSimilarPagesUseCase:
                         source_filename=artifact.source_filename,
                         artifact_type=str(artifact.artifact_type),
                         mime_type=str(artifact.mime_type),
-                        storage_location=artifact.storage_location,
                         page_count=page_count,
                         tags=[tm.tag for tm in artifact.tag_mentions]
                         if artifact.tag_mentions

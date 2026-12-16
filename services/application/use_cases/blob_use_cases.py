@@ -6,7 +6,7 @@ from returns.result import Failure, Result, Success
 from application.dtos.blob_dtos import UploadBlobRequest, UploadBlobResponse
 from application.dtos.errors import AppError
 from application.ports.blob_store import BlobStore, StoredBlob
-from application.use_cases.storage_keys import source_key
+from application.use_cases.storage_keys import artifact_prefix, source_key
 from application.use_cases.upload_validation import detect_document_type
 from domain.exceptions import ValidationError
 from domain.value_objects.mime_type import MimeType
@@ -24,6 +24,10 @@ class UploadBlobUseCase:
         blob_store: BlobStore | None = None,
     ) -> None:
         self.blob_store = blob_store
+
+    def discard(self, workspace_id: UUID, artifact_id: UUID) -> None:
+        """Remove an upload that did not become a document."""
+        self.blob_store.delete_prefix(artifact_prefix(workspace_id, artifact_id))
 
     def execute(
         self,

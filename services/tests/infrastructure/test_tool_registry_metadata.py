@@ -40,6 +40,7 @@ class FakeArtifacts:
             source_filename="DECK-PMC8613358.pdf",
             author_mentions=[SimpleNamespace(name="Sherman")],
             presentation_date=None,
+            pages=[],
         )
 
 

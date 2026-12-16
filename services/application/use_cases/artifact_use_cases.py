@@ -12,6 +12,7 @@ from application.use_cases._guards import (
     handle_domain_errors,
     require_artifact_workspace,
     require_editor,
+    require_page_workspace,
 )
 from application.use_cases.storage_keys import artifact_prefix
 from domain.aggregates.artifact import Artifact
@@ -119,6 +120,7 @@ class AddPagesUseCase:
         # Validate that all page IDs exist and their artifact_id matches
         for page_id in page_ids:
             page = self.page_repository.get_by_id(page_id)
+            require_page_workspace(auth, page)
             if page.artifact_id != artifact_id:
                 return Failure(
                     AppError(
@@ -279,37 +281,18 @@ class DeleteArtifactUseCase:
     ) -> None:
         """Best-effort cleanup — errors are logged, never raised."""
         for page_id in page_ids:
-            await self._cleanup_page_stores(page_id)
+            await cleanup_page_stores(
+                page_id,
+                self._vector_store,
+                self._compound_vector_store,
+                self._summary_vector_store,
+            )
         await self._cleanup_artifact_stores(artifact_id, workspace_id)
 
         logger.info(
             "secondary_store_cleanup_complete",
             artifact_id=str(artifact_id),
             pages_cleaned=len(page_ids),
-        )
-
-    async def _cleanup_page_stores(self, page_id: UUID) -> None:
-        """Best-effort cleanup of all vector stores for a single page."""
-        await _safe_cleanup(
-            self._vector_store,
-            "delete_page_embedding",
-            "page_embedding",
-            page_id=str(page_id),
-            args=(page_id,),
-        )
-        await _safe_cleanup(
-            self._compound_vector_store,
-            "delete_compound_embeddings_for_page",
-            "compound_embedding",
-            page_id=str(page_id),
-            args=(page_id,),
-        )
-        await _safe_cleanup(
-            self._summary_vector_store,
-            "delete_page_summary",
-            "page_summary_embedding",
-            page_id=str(page_id),
-            args=(page_id,),
         )
 
     async def _cleanup_artifact_stores(
@@ -342,6 +325,21 @@ class DeleteArtifactUseCase:
             artifact_id=str(artifact_id),
             args=("artifact", artifact_id),
         )
+
+
+async def cleanup_page_stores(
+    page_id: UUID,
+    vector_store: VectorStore | None,
+    compound_vector_store: CompoundVectorStore | None,
+    summary_vector_store: SummaryVectorStore | None,
+) -> None:
+    """Best-effort removal of everything search holds for one page."""
+    for store, method_name, label in (
+        (vector_store, "delete_page_embedding", "page_embedding"),
+        (compound_vector_store, "delete_compound_embeddings_for_page", "compound_embedding"),
+        (summary_vector_store, "delete_page_summary", "page_summary_embedding"),
+    ):
+        await _safe_cleanup(store, method_name, label, page_id=str(page_id), args=(page_id,))
 
 
 async def _safe_cleanup(

@@ -8,6 +8,7 @@ that ranks 11th on one sub-query and 1st on the next has to survive the first
 search to be in the merge at all.
 """
 
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -45,15 +46,25 @@ class _VectorStore:
         return self._results[: kwargs["limit"]]
 
 
-class _Empty:
-    async def get_page_by_id(self, *a, **k):
-        return None
+class _ReadModel:
+    """Every page in the pool still exists, except the ones named as gone."""
+
+    def __init__(self, gone=()):
+        self._gone = gone
+
+    async def get_page_by_id(self, page_id, **k):
+        if page_id in self._gone:
+            return None
+        return SimpleNamespace(page_id=page_id, name="p", text_mention=None)
 
     async def get_artifact_by_id(self, *a, **k):
-        return None
+        return SimpleNamespace(
+            pages=[], title_mention=None, source_filename="f.pdf", author_mentions=[],
+            presentation_date=None,
+        )
 
 
-def _use_case():
+def _use_case(gone=()):
     artifact_id = uuid4()
     results = [
         PageSearchResult(
@@ -69,8 +80,8 @@ def _use_case():
         embedding_generator=None,
         vector_store=_VectorStore(results),
         summary_vector_store=None,
-        page_read_model=_Empty(),
-        artifact_read_model=_Empty(),
+        page_read_model=_ReadModel(gone),
+        artifact_read_model=_ReadModel(),
         reranker=_Reranker(),
     )
 
@@ -143,3 +154,16 @@ async def test_limit_still_bounds_the_response_without_a_reranker():
         workspace_id=None,
     )
     assert len(hits) == LIMIT
+
+
+@pytest.mark.asyncio
+async def test_a_chunk_whose_page_is_gone_is_dropped():
+    hits, _ = await _use_case(gone={UUID(int=0)})._search_chunks(
+        query_embedding=None,
+        request=HierarchicalSearchRequest(query_text="q", limit=LIMIT, include_chunks=True),
+        allowed_artifact_ids=None,
+        workspace_id=None,
+        keep_full_rerank_pool=True,
+    )
+    assert len(hits) == POOL - 1
+    assert UUID(int=0) not in {h.page_id for h in hits}

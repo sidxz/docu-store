@@ -125,8 +125,8 @@ async def create_conversation(
 async def list_conversations(
     container: Annotated[Container, Depends(get_container)],
     auth: Annotated[RequestAuth, Depends(get_auth)],
-    skip: int = 0,
-    limit: int = 20,
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
     is_archived: bool = False,
     folder_id: UUID | None = None,
     surface: ChatSurface | None = None,
@@ -176,7 +176,7 @@ async def get_user_token_usage(
 async def list_recent_conversations(
     container: Annotated[Container, Depends(get_container)],
     auth: Annotated[RequestAuth, Depends(get_auth)],
-    limit: int = 5,
+    limit: Annotated[int, Query(ge=1, le=50)] = 5,
 ) -> list[RecentConversationDTO]:
     """Recent conversations enriched with a dashboard summary."""
     use_case = container[ListRecentConversationsUseCase]
@@ -192,8 +192,8 @@ async def get_conversation(
     conversation_id: UUID,
     container: Annotated[Container, Depends(get_container)],
     auth: Annotated[RequestAuth, Depends(get_auth)],
-    skip: int = 0,
-    limit: int = 100,
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> ConversationDetailDTO:
     """Get a conversation with its messages."""
     use_case = container[GetConversationUseCase]

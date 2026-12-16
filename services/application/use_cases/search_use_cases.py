@@ -26,6 +26,7 @@ from domain.exceptions import LLMNotConfiguredError
 if TYPE_CHECKING:
     from uuid import UUID
 
+    from application.dtos.artifact_dtos import ArtifactResponse
     from application.ports.embedding_generator import EmbeddingGenerator
     from application.ports.repositories.artifact_read_models import ArtifactReadModel
     from application.ports.repositories.page_read_models import PageReadModel
@@ -106,17 +107,33 @@ def rerank_passage(meta: dict, page_text: str, artifact_title: str | None = None
 class ArtifactInfo:
     """Resolved artifact metadata for enriching search results."""
 
-    __slots__ = ("authors", "presentation_date", "title")
+    __slots__ = ("authors", "page_ids", "presentation_date", "title")
 
     def __init__(
         self,
         title: str | None = None,
         authors: list[str] | None = None,
         presentation_date: str | None = None,
+        page_ids: set[UUID] | None = None,
     ) -> None:
+        self.page_ids = page_ids  # None: no such artifact
         self.title = title
         self.authors = authors or []
         self.presentation_date = presentation_date
+
+    def is_live(self, page_id: UUID | None = None) -> bool:
+        """Whether the artifact, and the given page of it, still exist.
+
+        Vectors carry text and can outlast the page they came from (a cleanup that
+        failed, an embedding that finished after the delete), so a hit is only
+        returned once the read model confirms its source.
+        """
+        return self.page_ids is not None and (page_id is None or page_id in self.page_ids)
+
+
+def artifact_page_ids(artifact: ArtifactResponse) -> set[UUID]:
+    """Ids of the artifact's current pages, whichever way the read model returned them."""
+    return {getattr(page, "page_id", page) for page in artifact.pages or ()}
 
 
 def _date_to_str(val: object) -> str | None:
@@ -149,6 +166,7 @@ async def resolve_artifact_info(
             presentation_date=_date_to_str(artifact.presentation_date.date)
             if artifact.presentation_date
             else None,
+            page_ids=artifact_page_ids(artifact),
         )
     return ArtifactInfo()
 
@@ -211,7 +229,10 @@ class SearchSummariesUseCase:
                     h.artifact_id,
                     self.artifact_read_model,
                     h.artifact_title,
+                    workspace_id=workspace_id,
                 )
+                if not info.is_live(h.entity_id if h.entity_type == "page" else None):
+                    continue
                 result_dtos.append(
                     SummarySearchResultDTO(
                         entity_type=h.entity_type,
@@ -221,7 +242,6 @@ class SearchSummariesUseCase:
                         summary_text=h.summary_text,
                         artifact_title=info.title,
                         page_index=h.metadata.get("page_index"),
-                        metadata=h.metadata,
                     ),
                 )
 
@@ -395,7 +415,10 @@ class HierarchicalSearchUseCase:
                 h.artifact_id,
                 self.artifact_read_model,
                 h.artifact_title,
+                workspace_id=workspace_id,
             )
+            if not info.is_live(h.entity_id if h.entity_type == "page" else None):
+                continue
             result.append(
                 SummaryHit(
                     entity_type=h.entity_type,
@@ -472,7 +495,9 @@ class HierarchicalSearchUseCase:
                     # Only points written before chunk_text existed still need
                     # the page read — this loop used to run one Mongo fetch per
                     # candidate, and there are limit*3 of them per search.
-                    page = await self.page_read_model.get_page_by_id(r.page_id)
+                    page = await self.page_read_model.get_page_by_id(
+                        r.page_id, workspace_id=workspace_id
+                    )
                     if page and page.text_mention and page.text_mention.text:
                         page_text = page.text_mention.text
                 text = rerank_passage(meta, page_text, titles.get(str(r.artifact_id)))
@@ -529,7 +554,10 @@ class HierarchicalSearchUseCase:
                 r.page_index,
                 r.score,
                 text_preview_chars,
+                workspace_id,
             )
+            if hit is None:
+                continue
             hit.rerank_score = rr_score
             hit.original_rank = rr_original
             chunk_hits.append(hit)
@@ -542,17 +570,18 @@ class HierarchicalSearchUseCase:
         page_index: int,
         score: float,
         text_preview_chars: int = _DEFAULT_PREVIEW_CHARS,
-    ) -> ChunkHit:
-        """Build a single ChunkHit enriched with read-model data."""
+        workspace_id: UUID | None = None,
+    ) -> ChunkHit | None:
+        """Build a single ChunkHit from read-model data; None when its page is gone."""
+        page = await self.page_read_model.get_page_by_id(page_id, workspace_id=workspace_id)
+        info = await resolve_artifact_info(
+            artifact_id, self.artifact_read_model, workspace_id=workspace_id
+        )
+        if page is None or not info.is_live():
+            return None
         text_preview = None
-        page_name = None
-        page = await self.page_read_model.get_page_by_id(page_id)
-        if page:
-            page_name = page.name
-            if page.text_mention and page.text_mention.text:
-                text_preview = page.text_mention.text[:text_preview_chars]
-
-        info = await resolve_artifact_info(artifact_id, self.artifact_read_model)
+        if page.text_mention and page.text_mention.text:
+            text_preview = page.text_mention.text[:text_preview_chars]
 
         return ChunkHit(
             page_id=page_id,
@@ -561,5 +590,5 @@ class HierarchicalSearchUseCase:
             score=score,
             text_preview=text_preview,
             artifact_name=info.title,
-            page_name=page_name,
+            page_name=page.name,
         )

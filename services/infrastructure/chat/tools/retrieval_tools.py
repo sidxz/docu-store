@@ -349,7 +349,7 @@ class GetPageContentTool:
             return [], f"Page {page_id_str} not found.", []
 
         # Access control: check artifact is allowed
-        if allowed_artifact_ids and page.artifact_id not in allowed_artifact_ids:
+        if allowed_artifact_ids is not None and page.artifact_id not in allowed_artifact_ids:
             return [], f"Page {page_id_str} is not accessible.", []
 
         full_text = ""

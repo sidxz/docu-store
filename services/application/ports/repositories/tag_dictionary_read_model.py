@@ -19,6 +19,7 @@ class TagDictionaryReadModel(ABC):
         workspace_id: UUID | None = None,
         entity_type: str | None = None,
         limit: int = 10,
+        allowed_artifact_ids: list[UUID] | None = None,
     ) -> list[dict]:
         pass
 

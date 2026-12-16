@@ -552,6 +552,9 @@ def create_container() -> Container:
         page_repository=c[PageRepository],
         artifact_repository=c[ArtifactRepository],
         external_event_publisher=c[ExternalEventPublisher],
+        vector_store=c[VectorStore],
+        compound_vector_store=c[CompoundVectorStore],
+        summary_vector_store=c[SummaryVectorStore],
     )
 
     # Embedding Use Cases

@@ -72,8 +72,8 @@ def test_restricted_artifact_visibility_is_carried_into_the_filter():
 
 
 def test_full_access_adds_no_artifact_clause():
-    # get_allowed_artifact_ids returns None for full access (and when Duar is
-    # down); None must mean "no extra filter", never "match nothing".
+    # get_allowed_artifact_ids returns None only for full access; None must mean
+    # "no extra filter", never "match nothing".
     query = build_cser_export_query(
         WORKSPACE, only_reviewed=True, since=None, allowed_artifact_ids=None
     )

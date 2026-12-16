@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import Container
 from io import BytesIO
 from pathlib import PurePosixPath
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID
 
@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, 
 from fastapi.responses import StreamingResponse
 
 from application.dtos.artifact_dtos import ArtifactResponse
-from application.dtos.blob_dtos import UploadBlobRequest
+from application.dtos.blob_dtos import UploadBlobRequest, Visibility
 from application.dtos.correction_dtos import CorrectArtifactMetadataRequest
 from application.dtos.permission_dtos import (
     ResourceACLResponse,
@@ -67,10 +67,10 @@ router = APIRouter(prefix="/artifacts", tags=["artifacts"])
 async def list_artifacts(
     container: Annotated[Container, Depends(get_container)],
     auth: Annotated[RequestAuth, Depends(get_auth)],
-    skip: Annotated[int, Query(...)] = 0,
-    limit: Annotated[int, Query(...)] = 100,
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
     sort_by: Annotated[str, Query(...)] = "updated_at",
-    sort_order: Annotated[int, Query(...)] = -1,
+    sort_order: Annotated[Literal[-1, 1], Query()] = -1,
 ) -> list[ArtifactResponse]:
     """List all artifacts with pagination, filtered by permissions."""
     allowed_artifact_ids = await _get_allowed_artifact_ids(auth)
@@ -119,7 +119,7 @@ async def upload_blob(
     file: Annotated[UploadFile, File()],
     artifact_type: Annotated[ArtifactType, Form()],
     source_uri: Annotated[str | None, Form()] = None,
-    visibility: Annotated[str, Form()] = "workspace",
+    visibility: Annotated[Visibility, Form()] = "workspace",
 ) -> ArtifactResponse:
     """Upload a blob to the blob store and create an artifact."""
     await require_action(auth, "artifacts:create")
@@ -452,8 +452,11 @@ async def stream_page_image(
     coordinates of (404s if that render is missing rather than falling back
     to the docling page render, which is a different scale).
     """
-    await require_workspace_artifact(artifact_id, auth, container)
+    artifact = await require_workspace_artifact(artifact_id, auth, container)
     await require_artifact_permission(artifact_id, auth, "view")
+    # A deleted page's render stays in storage until its document is deleted.
+    if page_index not in {page.index for page in artifact.pages or ()}:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
     blob_store = container[BlobStore]
     # Keys come from the caller's workspace, so a lookup can only land in its own folder.
     content, media_type = resolve_page_image(

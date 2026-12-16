@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -36,10 +37,24 @@ class FakeBlobStore:
 
         return StoredBlob(key=key, size_bytes=len(self.puts[key]), sha256="x", mime_type=mime_type)
 
+    def delete_prefix(self, prefix):
+        self.puts = {k: v for k, v in self.puts.items() if not k.startswith(prefix)}
+
 
 class FakePermissionRegistrar:
+    def __init__(self, *, fails=False):
+        self.fails = fails
+        self.registered: list = []
+
     async def register_resource(self, **kwargs):
-        pass
+        if self.fails:
+            msg = "duar down"
+            raise ConnectionError(msg)
+        self.registered.append(kwargs["resource_id"])
+
+    async def deregister_resource(self, resource_type, resource_id):
+        if resource_id in self.registered:
+            self.registered.remove(resource_id)
 
 
 @pytest.fixture
@@ -90,6 +105,32 @@ async def test_upload_records_the_uploaded_size(saga_under_test):
     payload = b"%PDF-1.4 fifteen"
     art = (await saga.execute(io.BytesIO(payload), REQ, auth=AUTH)).unwrap()
     assert art.source_size_bytes == len(payload)
+
+
+@pytest.mark.asyncio
+async def test_an_upload_nobody_could_open_is_refused_and_leaves_nothing():
+    blob, repo = FakeBlobStore(), MockArtifactRepository()
+    saga = ArtifactUploadSaga(
+        upload_blob_use_case=UploadBlobUseCase(blob_store=blob),
+        create_artifact_use_case=CreateArtifactUseCase(repo),
+        permission_registrar=FakePermissionRegistrar(fails=True),
+    )
+    result = await saga.execute(io.BytesIO(b"%PDF-1.4 x"), REQ, auth=AUTH)
+    assert isinstance(result, Failure)
+    assert result.failure().category == "unavailable"
+    assert blob.puts == {}
+    assert not repo.save_called
+
+
+@pytest.mark.asyncio
+async def test_a_document_that_was_not_created_leaves_nothing():
+    blob, registrar, create = FakeBlobStore(), FakePermissionRegistrar(), AsyncMock()
+    create.execute.return_value = Failure(AppError("validation", "no"))
+    saga = ArtifactUploadSaga(UploadBlobUseCase(blob_store=blob), create, registrar)
+    result = await saga.execute(io.BytesIO(b"%PDF-1.4 x"), REQ, auth=AUTH)
+    assert isinstance(result, Failure)
+    assert blob.puts == {}
+    assert registrar.registered == []
 
 
 class FakeQuota:

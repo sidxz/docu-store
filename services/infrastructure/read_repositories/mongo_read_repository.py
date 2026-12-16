@@ -165,7 +165,8 @@ class MongoReadRepository(
         # Fetch full page objects instead of just IDs
         if doc.get("pages"):
             page_ids = [UUID(page_id) for page_id in doc["pages"]]
-            doc["pages"] = await self.get_pages_by_id(page_ids)
+            pages = await self.get_pages_by_id(page_ids, workspace_id=workspace_id)
+            doc["pages"] = [p for p in pages if p.artifact_id == artifact_id]
         else:
             doc["pages"] = []
         return ArtifactResponse(**doc)
@@ -174,10 +175,13 @@ class MongoReadRepository(
         self,
         source_uri: str,
         workspace_id: UUID | None = None,
+        allowed_artifact_ids: list[UUID] | None = None,
     ) -> UUID | None:
         query: dict = {"source_uri": source_uri}
         if workspace_id is not None:
             query["workspace_id"] = str(workspace_id)
+        if allowed_artifact_ids is not None:
+            query["artifact_id"] = {"$in": [str(aid) for aid in allowed_artifact_ids]}
         doc = await self.artifacts.find_one(query, {"artifact_id": 1})
         if not doc:
             return None
@@ -793,13 +797,46 @@ class MongoReadRepository(
         if workspace_id is not None:
             match["workspace_id"] = str(workspace_id)
 
-        cursor = (
-            self.tag_dictionary.find(match, {"tag": 1, "entity_type": 1, "_id": 0})
-            .sort("artifact_count", -1)
-            .limit(limit)
-        )
+        rows = await self._top_tags(match, limit, allowed_artifact_ids)
+        return [{"tag": r["tag"], "entity_type": r["entity_type"]} for r in rows]
 
-        return [doc async for doc in cursor]
+    async def _top_tags(
+        self,
+        match: dict,
+        limit: int,
+        allowed_artifact_ids: list[UUID] | None,
+    ) -> list[dict]:
+        """Dictionary entries matching ``match``, most used first.
+
+        The dictionary spans the whole workspace, so for a restricted caller the
+        entries, their counts and their order all come from the artifacts that
+        caller can open.
+        """
+        if allowed_artifact_ids is None:
+            fields = {"tag": 1, "entity_type": 1, "artifact_count": 1, "_id": 0}
+            cursor = self.tag_dictionary.find(match, fields).sort("artifact_count", -1)
+            return await cursor.limit(limit).to_list(limit)
+
+        # Counted by grouping, not $setIntersection: that rescans the caller's whole
+        # list for every tag, which takes seconds once the list reaches thousands.
+        visible = {"artifact_ids": {"$in": [str(aid) for aid in allowed_artifact_ids]}}
+        pipeline = [
+            {"$match": {**match, **visible}},
+            {"$unwind": "$artifact_ids"},
+            {"$match": visible},
+            {
+                "$group": {
+                    "_id": "$_id",
+                    "tag": {"$first": "$tag"},
+                    "entity_type": {"$first": "$entity_type"},
+                    "artifact_count": {"$sum": 1},
+                },
+            },
+            {"$sort": {"artifact_count": -1}},
+            {"$limit": limit},
+            {"$project": {"_id": 0}},
+        ]
+        return await self.tag_dictionary.aggregate(pipeline).to_list(limit)
 
     async def ensure_browse_indexes(self) -> None:
         """Create indexes to support browse aggregation pipelines. Idempotent."""
@@ -846,6 +883,7 @@ class MongoReadRepository(
         workspace_id: UUID | None = None,
         entity_type: str | None = None,
         limit: int = 10,
+        allowed_artifact_ids: list[UUID] | None = None,
     ) -> list[dict]:
         """Return the most popular tags, optionally filtered by entity_type."""
         match: dict = {}
@@ -854,15 +892,7 @@ class MongoReadRepository(
         if entity_type is not None:
             match["entity_type"] = entity_type
 
-        cursor = (
-            self.tag_dictionary.find(
-                match,
-                {"tag": 1, "entity_type": 1, "artifact_count": 1, "_id": 0},
-            )
-            .sort("artifact_count", -1)
-            .limit(limit)
-        )
-        return [doc async for doc in cursor]
+        return await self._top_tags(match, limit, allowed_artifact_ids)
 
     async def get_category_stats(
         self,
