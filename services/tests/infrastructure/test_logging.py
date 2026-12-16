@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from infrastructure.chemistry.rdkit_smiles_validator import RdkitSmilesValidator
 from infrastructure.logging import drop_query_string, hide_content
 
 
@@ -51,3 +52,16 @@ def test_access_lines_lose_the_query_string() -> None:
     )
     assert drop_query_string(record)
     assert record.getMessage() == '10.0.0.1:5 - "GET /browse/tags/suggest HTTP/1.1" 200'
+
+
+def test_a_compound_name_is_hidden() -> None:
+    event = hide_content(None, "info", {"event": "lookup", "extracted_id": "BRD-8000.3"})
+    assert event["extracted_id"] == "[10]"
+
+
+def test_rejected_structures_are_not_printed(capfd) -> None:
+    validator = RdkitSmilesValidator()
+    assert not validator.validate("Cmax")
+    assert validator.canonicalize("Cmax") is None
+    assert validator.canonicalize("OCC") == "CCO"
+    assert "Cmax" not in "".join(capfd.readouterr())

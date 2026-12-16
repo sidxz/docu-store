@@ -13,8 +13,8 @@ from infrastructure.config import settings
 # Log fields holding what people ask, write or upload, or text a model made from it.
 _CONTENT_FIELDS = frozenset({
     "author", "authors", "canonical", "canonical_smiles", "canonicals", "changes", "compound",
-    "detected", "dropped", "dropped_authors", "entities", "expanded", "extracted_ids", "filename",
-    "head", "injected_args", "injected_entities", "injected_ids", "matched_ids", "matches",
+    "detected", "dropped", "dropped_authors", "entities", "expanded", "extracted_id", "extracted_ids",
+    "filename", "head", "injected_args", "injected_entities", "injected_ids", "matched_ids", "matches",
     "merged_authors", "merged_ner", "original", "original_args", "original_authors",
     "original_ner", "originals", "page_name", "query", "query_smiles", "reformulated_query",
     "resolved", "rewritten", "artifact_titles", "smiles", "summary", "target_name", "text",
