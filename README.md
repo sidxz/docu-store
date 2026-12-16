@@ -293,7 +293,7 @@ Create the bucket or container first. Details: [Blob Storage](https://docustore.
 
 #### Full reference
 
-See `.env.prod.example` for every available variable with documentation and generation hints.
+Every variable with its default: [docs/configuration.md](docs/configuration.md). `.env.prod.example` has the ones a production start needs, with generation hints.
 
 ## CI/CD
 
