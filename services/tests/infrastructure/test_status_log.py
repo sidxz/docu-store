@@ -119,6 +119,39 @@ def test_credentials_are_masked(log, handler, sink) -> None:
     assert "@db:27017" in text
 
 
+def test_search_text_is_left_out(log, handler, sink) -> None:
+    _structlog(log).error("search_failed", query="secret target", error="HTTP 500")
+    handler.flush()
+    assert "secret target" not in str(sink.batches)
+
+
+def test_undecodable_text_can_be_stored(log, handler, sink) -> None:
+    import bson
+
+    _structlog(log).error("parse_failed", error="HTTP 500", text="bad \ud800")
+    handler.flush()
+    (group,) = sink.batches[0].values()
+    bson.encode(group["latest"])
+
+
+def test_every_database_call_has_a_time_limit(monkeypatch) -> None:
+    """The handler also flushes while a process exits: a stuck write would keep it alive."""
+    import pymongo
+
+    from infrastructure.health.status_log import mongo_writer
+
+    options: dict = {}
+
+    def client(_uri, **kwargs):
+        options.update(kwargs)
+        raise ConnectionError
+
+    monkeypatch.setattr(pymongo, "MongoClient", client)
+    with pytest.raises(ConnectionError):
+        mongo_writer("mongodb://db", "x")({})
+    assert 0 < options["timeoutMS"] <= 5000
+
+
 def test_configured_secrets_come_from_settings() -> None:
     settings = Settings(
         _env_file=None,
@@ -162,14 +195,21 @@ def test_crash_is_written_before_the_process_ends(handler, sink, monkeypatch) ->
     assert group["latest"]["summary"] == "RuntimeError: no Temporal"
 
 
-@pytest.mark.parametrize("flag", ["APP_SELF_SERVE_ENABLED", "USER_LLM_KEYS_ENABLED"])
-def test_refused_with_self_serve(flag: str) -> None:
+@pytest.mark.parametrize(
+    ("env", "enabled"),
+    [
+        ({}, True),
+        ({"STATUS_LOG_ENABLED": False}, False),
+        ({"STATUS_LOG_ENABLED": True, "APP_SELF_SERVE_ENABLED": True}, False),
+        ({"STATUS_LOG_ENABLED": True, "USER_LLM_KEYS_ENABLED": True}, False),
+    ],
+)
+def test_on_by_default_and_always_off_with_self_serve(env: dict, enabled: bool, monkeypatch) -> None:
     from cryptography.fernet import Fernet
 
-    with pytest.raises(ValueError, match="STATUS_LOG_ENABLED cannot be used"):
-        Settings(
-            _env_file=None,
-            STATUS_LOG_ENABLED=True,
-            USER_LLM_KEYS_SECRET=Fernet.generate_key().decode(),
-            **{flag: True},
-        )
+    for name in ("STATUS_LOG_ENABLED", "APP_SELF_SERVE_ENABLED", "USER_LLM_KEYS_ENABLED"):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings(
+        _env_file=None, USER_LLM_KEYS_SECRET=Fernet.generate_key().decode(), **env
+    )
+    assert settings.status_log_enabled is enabled

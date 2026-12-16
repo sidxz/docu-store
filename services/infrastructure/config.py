@@ -22,11 +22,11 @@ class Settings(BaseSettings):
     )
     log_level: str = Field(default="INFO", validation_alias="LOG_LEVEL")
     status_log_enabled: bool = Field(
-        default=False,
+        default=True,
         validation_alias="STATUS_LOG_ENABLED",
         description=(
             "Show every process's warnings and errors on the Status page. Any workspace "
-            "admin sees them for the whole deployment, so it cannot be used with self-serve."
+            "admin sees them for the whole deployment, so self-serve always turns it off."
         ),
     )
     log_dir: Path = Field(
@@ -401,13 +401,8 @@ class Settings(BaseSettings):
             raise ValueError(msg)
 
         # Log lines carry no workspace id: self-serve admins would read each other's.
-        if self.status_log_enabled and (self.self_serve_enabled or self.user_llm_keys_enabled):
-            msg = (
-                "STATUS_LOG_ENABLED cannot be used with APP_SELF_SERVE_ENABLED or "
-                "USER_LLM_KEYS_ENABLED: every workspace admin would see the whole "
-                "deployment's logs."
-            )
-            raise ValueError(msg)
+        if self.self_serve_enabled or self.user_llm_keys_enabled:
+            self.status_log_enabled = False
 
         return self
 

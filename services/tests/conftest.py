@@ -10,6 +10,8 @@ import os
 # supplied by the environment in actual deployments.
 os.environ.setdefault("DUAR_SERVICE_KEY", "test-dummy-key")
 os.environ.setdefault("DUAR_IDP_AUDIENCE", "test-client-id")
+# Importing the API app installs the logging handlers; keep test errors out of a local MongoDB.
+os.environ["STATUS_LOG_ENABLED"] = "false"
 
 from uuid import UUID, uuid4
 

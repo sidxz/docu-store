@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import socket
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -140,10 +141,24 @@ class InfrastructureHealthChecker:
             return await asyncio.wait_for(
                 recent_problems(self._mongo, self._settings.mongo_db), timeout=_CHECK_TIMEOUT
             )
-        except Exception:
-            # The MongoDB row already says what is wrong.
+        except Exception as e:
+            # An empty list would read as "nothing is wrong".
             logger.warning("health.problems_read_failed", exc_info=True)
-            return []
+            now = datetime.now(tz=UTC).isoformat()
+            return [
+                LogProblem(
+                    id="problems-read-failed",
+                    level="error",
+                    service="API Server",
+                    host=socket.gethostname(),
+                    event="This list could not be read",
+                    summary=type(e).__name__,
+                    details="",
+                    count=1,
+                    first_seen=now,
+                    last_seen=now,
+                )
+            ]
 
     # ------------------------------------------------------------------
     # Config summary (no secrets)

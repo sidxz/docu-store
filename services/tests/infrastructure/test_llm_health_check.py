@@ -178,3 +178,14 @@ async def test_ner_row_flags_a_cloud_provider_that_is_not_allowed() -> None:
         **_ner_settings(llm_provider="openai", openai_api_key="k", allow_cloud_llm=False),
     )
     assert "ALLOW_CLOUD_LLM" in (await checker._check_ner()).error
+
+
+async def test_unreadable_problem_list_does_not_look_clean(monkeypatch) -> None:
+    async def fail(*_a):
+        raise ConnectionError
+
+    monkeypatch.setattr("infrastructure.health.health_checker.recent_problems", fail)
+    checker = _server_checker(status_log_enabled=True, mongo_db="db")
+    (problem,) = await checker._get_problems()
+    assert problem.level == "error"
+    assert problem.summary == "ConnectionError"

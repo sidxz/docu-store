@@ -44,6 +44,8 @@ _MIN_SECRET = 8  # shorter values would blank out ordinary words
 _TEMPORAL_SUFFIX = re.compile(r" \((\{.*\})\)$", re.DOTALL)
 # Ids, addresses and counts differ between repeats of one problem.
 _VARIABLE = re.compile(r"[0-9a-f]{8}-[0-9a-f-]{27}|0x[0-9a-f]+|[0-9a-f]{16,}|\d+", re.IGNORECASE)
+# What people searched for: in the container logs, but not for other workspaces' admins.
+_USER_TEXT_FIELDS = ("query", "query_text", "query_smiles")
 _SECRET_FIELD = re.compile(r"(key|secret|password|token)$", re.IGNORECASE)
 _CREDENTIALS = re.compile(
     r"(?<=://)[^/\s@]+(?=@)"  # user:password@ in a URL
@@ -118,7 +120,9 @@ class StatusLogHandler(logging.Handler):
     def _mask(self, text: str) -> str:
         for secret in self._secrets:
             text = text.replace(secret, "***")
-        return _CREDENTIALS.sub("***", text)
+        text = _CREDENTIALS.sub("***", text)
+        # A lone surrogate (badly decoded file text) cannot be stored and would fail the batch.
+        return text.encode("utf-8", "replace").decode()
 
     def flush(self) -> None:
         """Write what is pending. ``logging.shutdown`` also calls this at exit."""
@@ -174,7 +178,7 @@ def _describe(record: logging.LogRecord) -> tuple[str, str, str]:
         fields = dict(record.msg)
         event = str(fields.pop("event", ""))
         trace = str(fields.pop("exception", "") or "")
-        for noise in ("level", "timestamp"):
+        for noise in ("level", "timestamp", *_USER_TEXT_FIELDS):
             fields.pop(noise, None)
     else:
         event, fields, trace = record.getMessage(), {}, ""
@@ -204,7 +208,10 @@ def mongo_writer(uri: str, db_name: str) -> Callable[[dict[str, dict]], None]:
         import pymongo
 
         if collection is None:
-            client = pymongo.MongoClient(uri, serverSelectionTimeoutMS=_MONGO_TIMEOUT_MS)
+            # timeoutMS bounds every operation: flush also runs while the process exits.
+            client = pymongo.MongoClient(
+                uri, serverSelectionTimeoutMS=_MONGO_TIMEOUT_MS, timeoutMS=_MONGO_TIMEOUT_MS
+            )
             target = client[db_name][_COLLECTION]
             target.create_index("last_seen", expireAfterSeconds=_TTL_SECONDS)
             collection = target
