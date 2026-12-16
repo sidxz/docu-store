@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -22,6 +23,18 @@ from application.dtos.stats_dtos import (
     TokenUsageStatsResponse,
     UncitedArtifactEntry,
 )
+
+
+def _elapsed_ms(started_at: str | datetime | None, completed_at: str | datetime | None) -> float:
+    """Milliseconds between two stored timestamps; 0 when either is missing or unreadable."""
+    try:
+        start, end = (
+            t if isinstance(t, datetime) else datetime.fromisoformat(t)
+            for t in (started_at, completed_at)
+        )
+        return (end - start).total_seconds() * 1000
+    except (TypeError, ValueError):
+        return 0
 
 
 class MongoAnalyticsStore:
@@ -133,71 +146,35 @@ class MongoAnalyticsStore:
             {"$unwind": "$agent_trace.steps"},
             {
                 "$project": {
-                    "step_name": "$agent_trace.steps.step",
-                    "duration_ms": {
-                        "$cond": {
-                            "if": {
-                                "$and": [
-                                    {"$ne": ["$agent_trace.steps.started_at", None]},
-                                    {"$ne": ["$agent_trace.steps.completed_at", None]},
-                                ],
-                            },
-                            "then": {
-                                "$subtract": [
-                                    {
-                                        "$toLong": {
-                                            "$dateFromString": {
-                                                "dateString": "$agent_trace.steps.completed_at",
-                                                "onError": None,
-                                            },
-                                        },
-                                    },
-                                    {
-                                        "$toLong": {
-                                            "$dateFromString": {
-                                                "dateString": "$agent_trace.steps.started_at",
-                                                "onError": None,
-                                            },
-                                        },
-                                    },
-                                ],
-                            },
-                            "else": None,
-                        },
-                    },
+                    "_id": 0,
+                    "step": "$agent_trace.steps.step",
+                    "started_at": "$agent_trace.steps.started_at",
+                    "completed_at": "$agent_trace.steps.completed_at",
                 },
             },
-            {"$match": {"duration_ms": {"$ne": None, "$gt": 0}}},
-            {
-                "$group": {
-                    "_id": "$step_name",
-                    "durations": {"$push": "$duration_ms"},
-                    "count": {"$sum": 1},
-                    "avg_ms": {"$avg": "$duration_ms"},
-                    "max_ms": {"$max": "$duration_ms"},
-                },
-            },
-            {"$sort": {"count": -1}},
         ]
 
-        cursor = self._db["chat_messages"].aggregate(pipeline)
-        results = await cursor.to_list(length=50)
+        # Timed here, not in the pipeline: DocumentDB's $dateFromString fails the whole
+        # query on the microseconds these timestamps carry.
+        by_step: dict[str, list[float]] = defaultdict(list)
+        async for row in self._db["chat_messages"].aggregate(pipeline):
+            duration = _elapsed_ms(row.get("started_at"), row.get("completed_at"))
+            if duration > 0:
+                by_step[row.get("step") or "unknown"].append(duration)
 
         steps: list[StepLatencyStats] = []
         all_durations: list[float] = []
-        for r in results:
-            durations = sorted(r["durations"])
+        for step_name, durations in sorted(by_step.items(), key=lambda s: -len(s[1])):
+            durations.sort()
             count = len(durations)
-            p50 = durations[count // 2] if count else 0
-            p95 = durations[int(count * 0.95)] if count else 0
             steps.append(
                 StepLatencyStats(
-                    step_name=r["_id"] or "unknown",
+                    step_name=step_name,
                     count=count,
-                    avg_ms=round(r["avg_ms"], 1),
-                    p50_ms=round(p50, 1),
-                    p95_ms=round(p95, 1),
-                    max_ms=round(r["max_ms"], 1),
+                    avg_ms=round(sum(durations) / count, 1),
+                    p50_ms=round(durations[count // 2], 1),
+                    p95_ms=round(durations[int(count * 0.95)], 1),
+                    max_ms=round(durations[-1], 1),
                 ),
             )
             all_durations.extend(durations)

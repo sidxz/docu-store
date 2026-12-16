@@ -63,3 +63,27 @@ async def test_literature_citations_are_not_workspace_documents(store):
     assert [e.artifact_id for e in result.never_cited] == [UNCITED]
     assert result.never_cited_count == 1
     assert result.total_artifacts == 2
+
+
+async def test_chat_latency_reads_microsecond_timestamps(store):
+    await store._db["chat_messages"].insert_one(
+        {
+            "conversation_id": "c1",
+            "role": "assistant",
+            "created_at": datetime.now(UTC),
+            "agent_trace": {
+                "steps": [
+                    {
+                        "step": "planning",
+                        "started_at": "2026-12-16T19:43:12Z",
+                        "completed_at": "2026-12-16T19:43:13.500420Z",
+                    },
+                    {"step": "synthesis", "started_at": "2026-12-16T19:43:14Z"},
+                ]
+            },
+        }
+    )
+    result = await store.get_chat_latency(7, workspace_id=WS)
+
+    assert [(s.step_name, s.count, s.max_ms) for s in result.steps] == [("planning", 1, 1500.4)]
+    assert result.overall_avg_ms == 1500.4
