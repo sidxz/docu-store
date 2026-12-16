@@ -1,8 +1,10 @@
 import logging
 import logging.handlers
+import re
 import sys
 from collections.abc import MutableMapping
 from typing import Any
+from urllib.parse import quote
 
 import structlog
 
@@ -19,15 +21,30 @@ _CONTENT_FIELDS = frozenset({
     "title", "titles", "unresolved", "unsupported",
 })  # fmt: skip
 
+_URL_QUERY = re.compile(r"(https?://[^\s?'\"]+)\?[^\s'\"]+")
+
 
 def hide_content(
     _logger: object, _method: str, event_dict: MutableMapping[str, Any]
 ) -> MutableMapping[str, Any]:
-    """Log how much text there was, not the text."""
+    """Log how much text there was, not the text.
+
+    Errors keep their message, less what they repeat: a hidden field's own text,
+    and the query string of a URL that failed.
+    """
+    hidden = []
     for key in _CONTENT_FIELDS & event_dict.keys():
         value = event_dict[key]
         if isinstance(value, (str, bytes, list, tuple, set, dict)):
             event_dict[key] = f"[{len(value)}]"
+            if isinstance(value, str) and len(value) > 3:  # shorter would hit ordinary words
+                hidden.append(value)
+    for key in ("error", "exception"):
+        if isinstance(text := event_dict.get(key), str):
+            for value in hidden:
+                for form in (value, quote(value, safe="")):
+                    text = text.replace(form, f"[{len(value)}]")
+            event_dict[key] = _URL_QUERY.sub(r"\1?[hidden]", text)
     return event_dict
 
 

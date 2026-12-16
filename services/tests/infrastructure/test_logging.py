@@ -22,6 +22,28 @@ def test_errors_and_missing_values_are_left_alone() -> None:
     assert hide_content(None, "error", dict(event)) == event
 
 
+def test_errors_do_not_repeat_the_hidden_text() -> None:
+    url = "https://www.ebi.ac.uk/search?query=InhA+inhibitors&format=json"
+    event = hide_content(None, "warning", {
+        "event": "europe_pmc_search_failed",
+        "query": "InhA inhibitors",
+        "error": "Europe PMC rejected the query (400): InhA inhibitors",
+        "exception": f"httpx.HTTPStatusError: Client error '400' for url '{url}'",
+    })
+    assert "InhA" not in str(event)
+    assert event["error"] == "Europe PMC rejected the query (400): [15]"
+    assert event["exception"].endswith("for url 'https://www.ebi.ac.uk/search?[hidden]'")
+
+
+def test_errors_do_not_repeat_hidden_text_from_a_url_path() -> None:
+    event = hide_content(None, "warning", {
+        "event": "pubchem_lookup_error",
+        "smiles": "CC(=O)O",
+        "error": "404 for url 'https://pubchem.example/smiles/CC%28%3DO%29O/JSON'",
+    })
+    assert event["error"] == "404 for url 'https://pubchem.example/smiles/[7]/JSON'"
+
+
 def test_access_lines_lose_the_query_string() -> None:
     args = ("10.0.0.1:5", "GET", "/browse/tags/suggest?q=InhA", "1.1", 200)
     record = logging.LogRecord(
