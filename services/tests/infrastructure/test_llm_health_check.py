@@ -171,3 +171,10 @@ async def test_ner_row_flags_a_missing_key_and_missing_workload_identity(monkeyp
     assert "No API key" in no_key.error
     foundry = await _server_checker(**_ner_settings())._check_ner()
     assert "Workload Identity" in foundry.error
+
+
+async def test_ner_row_flags_a_cloud_provider_that_is_not_allowed() -> None:
+    checker = _server_checker(
+        **_ner_settings(llm_provider="openai", openai_api_key="k", allow_cloud_llm=False),
+    )
+    assert "ALLOW_CLOUD_LLM" in (await checker._check_ner()).error

@@ -439,6 +439,7 @@ def create_container() -> Container:
             _ner_provider, settings, settings.ner_llm_base_url or settings.llm_base_url,
         ),
         max_char_buffer=settings.ner_max_char_buffer,
+        allow_cloud=settings.allow_cloud_llm,
     )
 
     # Register SMILES Validator

@@ -467,6 +467,8 @@ class InfrastructureHealthChecker:
             )
         elif provider == "azure_foundry":
             error = "; ".join(self._azure_foundry_problems()) or None
+        elif provider != "ollama" and not s.allow_cloud_llm:
+            error = "ALLOW_CLOUD_LLM=false blocks cloud providers: entity extraction fails"
         elif provider != "ollama" and not (s.ner_llm_api_key or _resolve_api_key(provider, s)):
             error = f"No API key for {provider}: entity extraction fails"
         return ServiceStatus(

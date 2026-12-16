@@ -85,6 +85,8 @@ class StructfloNERExtractor(NERExtractorPort):
         api_key:   API key for cloud providers (None for Ollama and Foundry).
         model_url: Base URL for ollama/openai (OpenRouter), or the Foundry
             resource endpoint; ignored for gemini.
+        allow_cloud: ALLOW_CLOUD_LLM. False by default, so a caller that forgets
+            it can never send page text to a cloud provider.
 
     """
 
@@ -95,6 +97,8 @@ class StructfloNERExtractor(NERExtractorPort):
         api_key: str | None = None,
         model_url: str | None = None,
         max_char_buffer: int = 5000,
+        *,
+        allow_cloud: bool = False,
     ) -> None:
         import langextract.providers as lx_providers
         from structflo.ner import TB
@@ -113,6 +117,7 @@ class StructfloNERExtractor(NERExtractorPort):
         self._api_key = api_key
         self._model_url = model_url
         self._max_char_buffer = max_char_buffer
+        self._allow_cloud = allow_cloud
         self._foundry_token: Callable[[], str] | None = None
 
         logger.info(
@@ -127,7 +132,8 @@ class StructfloNERExtractor(NERExtractorPort):
         """Structflo NERExtractor for the effective config; None when langextract can't route it.
 
         Raises:
-            LLMNotConfiguredError: cloud provider with no key (fail closed).
+            LLMNotConfiguredError: cloud provider with no key, or while
+                ALLOW_CLOUD_LLM is false (fail closed).
 
         """
         from structflo.ner import NERExtractor
@@ -141,6 +147,10 @@ class StructfloNERExtractor(NERExtractorPort):
         else:
             provider, model_id = self._provider, self._model_id
             api_key, model_url = self._api_key, self._model_url
+
+        if provider in NER_LLM_PROVIDERS - {"ollama"} and not self._allow_cloud:
+            msg = f"Cloud NER provider {provider!r} is disabled (ALLOW_CLOUD_LLM=false)."
+            raise LLMNotConfiguredError(msg)
 
         if provider == "azure_foundry":
             provider = "openai"

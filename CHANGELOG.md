@@ -12,6 +12,7 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 ### Fixed
 - Compound extraction no longer loses its results when something else updates the page while it runs, and a failed extraction is retried and shown as failed instead of completed.
 - Timeouts, dropped connections and 5xx answers from an LLM provider are reported as such and retried.
+- `ALLOW_CLOUD_LLM=false` applies to entity extraction too. A cloud provider set for it is refused, like for summaries and chat.
 
 ### Security
 - filelock 4.3.0 (was 4.2.1).

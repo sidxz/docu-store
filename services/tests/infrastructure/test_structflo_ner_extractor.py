@@ -49,7 +49,7 @@ def test_ollama_forwards_model_url(stub_structflo):
 
 def test_openai_forwards_model_url(stub_structflo):
     ex = StructfloNERExtractor(
-        model_id="gpt-4o", provider="openai", api_key="sk-x", model_url="https://openrouter.ai/api/v1",
+        model_id="gpt-4o", provider="openai", api_key="sk-x", model_url="https://openrouter.ai/api/v1", allow_cloud=True,
     )
     ex._llm_extractor()
     kw = _kwargs(stub_structflo)
@@ -59,7 +59,7 @@ def test_openai_forwards_model_url(stub_structflo):
 
 
 def test_gemini_drops_model_url(stub_structflo):
-    ex = StructfloNERExtractor(model_id="gemini-2.5", provider="gemini", api_key="g", model_url="http://x")
+    ex = StructfloNERExtractor(model_id="gemini-2.5", provider="gemini", api_key="g", model_url="http://x", allow_cloud=True)
     ex._llm_extractor()
     assert _kwargs(stub_structflo)["model_url"] is None
 
@@ -71,14 +71,14 @@ def test_unsupported_provider_degrades_to_fast_only(stub_structflo):
 
 
 def test_keyless_cloud_fails_closed(stub_structflo):
-    ex = StructfloNERExtractor(model_id="gpt-4o", provider="openai")
+    ex = StructfloNERExtractor(model_id="gpt-4o", provider="openai", allow_cloud=True)
     with pytest.raises(LLMNotConfiguredError):
         ex._llm_extractor()
     stub_structflo.assert_not_called()
 
 
 def test_user_config_overrides_provider_key_url_and_model(stub_structflo):
-    ex = StructfloNERExtractor(model_id="gemma3:27b", provider="ollama", model_url="http://ollama:11434")
+    ex = StructfloNERExtractor(model_id="gemma3:27b", provider="ollama", model_url="http://ollama:11434", allow_cloud=True)
     cfg = UserLLMConfig(
         provider="openai", api_key="sk-u", base_url="https://openrouter.ai/api/v1", model="gpt-5-mini",
     )
@@ -125,7 +125,7 @@ async def test_llm_failure_propagates_typed(stub_structflo):
         status_code = 401
 
     stub_structflo.return_value.extract.side_effect = _Boom("bad key")
-    ex = StructfloNERExtractor(model_id="gpt-4o", provider="openai", api_key="sk")
+    ex = StructfloNERExtractor(model_id="gpt-4o", provider="openai", api_key="sk", allow_cloud=True)
     with pytest.raises(LLMAuthError):
         await ex.extract("some text")
 
@@ -175,7 +175,7 @@ def test_langextract_openai_requests_say_stream_false() -> None:
 
 def _foundry_extractor(endpoint: str = "https://acct.openai.azure.com/") -> StructfloNERExtractor:
     return StructfloNERExtractor(
-        model_id="my-deployment", provider="azure_foundry", model_url=endpoint,
+        model_id="my-deployment", provider="azure_foundry", model_url=endpoint, allow_cloud=True,
     )
 
 
@@ -215,7 +215,7 @@ def test_azure_foundry_never_sends_a_token_to_an_unsafe_endpoint(stub_structflo,
 
 
 def test_azure_foundry_without_endpoint_fails_closed(stub_structflo):
-    ex = StructfloNERExtractor(model_id="m", provider="azure_foundry")
+    ex = StructfloNERExtractor(model_id="m", provider="azure_foundry", allow_cloud=True)
     with pytest.raises(LLMNotConfiguredError):
         ex._llm_extractor()
 
@@ -281,3 +281,13 @@ async def test_azure_foundry_returns_activities_over_the_wire(monkeypatch):
     assert seen[0] == ("/openai/v1/chat/completions", "Bearer entra", "my-deployment")
     activity = next(e for e in entities if e.entity_type == "bioactivity")
     assert activity.attributes["compound_name"] == "CHEMBL991"
+
+
+@pytest.mark.parametrize("provider", ["openai", "gemini", "azure_foundry"])
+def test_cloud_provider_is_refused_when_cloud_is_not_allowed(provider: str) -> None:
+    """ALLOW_CLOUD_LLM=false: page text must not leave, whichever lane asks."""
+    ex = StructfloNERExtractor(
+        model_id="m", provider=provider, api_key="k", model_url="https://x.openai.azure.com/"
+    )
+    with pytest.raises(LLMNotConfiguredError, match="ALLOW_CLOUD_LLM"):
+        ex._llm_extractor()
