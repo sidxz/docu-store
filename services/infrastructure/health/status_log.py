@@ -185,7 +185,8 @@ def _describe(
             fields.pop(noise, None)
         searched = [str(fields.pop(k)) for k in _USER_TEXT_FIELDS if fields.get(k)]
         # Masking one or two letters would garble the whole message.
-        searched = [value for value in searched if len(value) > 2]
+        # Also as masking leaves it: "SK-MEL-28-derived line" looks like a key.
+        searched = [v for s in searched for v in (s, mask(s)) if len(v.strip("* ")) > 2]
     else:
         event, fields, trace = record.getMessage(), {}, ""
         if context := _TEMPORAL_SUFFIX.search(event):

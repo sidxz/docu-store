@@ -142,6 +142,14 @@ def test_a_search_cannot_uncover_part_of_a_key(log, handler, sink) -> None:
     assert "-hunter2" not in str(sink.batches)
 
 
+def test_a_search_that_looks_like_a_key_is_left_out(log, handler, sink) -> None:
+    for search in ("SK-MEL-28-derived xenograft", "bearer of resistance gene"):
+        _structlog(log).error("search_failed", query=search, error=f"rejected: {search}")
+    handler.flush()
+    for word in ("xenograft", "resistance"):
+        assert word not in str(sink.batches)
+
+
 def test_undecodable_text_can_be_stored(log, handler, sink) -> None:
     import bson
 
