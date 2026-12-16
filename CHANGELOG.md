@@ -4,6 +4,9 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+### Removed
+- Settings that nothing read: `API_HOST`, `API_PORT`, `CHAT_MAX_HISTORY_MESSAGES`, `BROWSE_DEFAULT_CATEGORY_LIMIT` and the four `EVAL_JUDGE_*`. A deployment that still sets them is not affected. `API_PORT` still sets the host port in `docker-compose.prod.yml`.
+
 ## [2.5.0] - 2026-12-16
 
 Released as `services-v2.5.0` and `web-v2.1.1`.

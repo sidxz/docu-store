@@ -199,10 +199,6 @@ Leave these at their defaults; changing one on a running system hides the existi
 | `CUDA_VISIBLE_DEVICES` | GPUs the process may use. See `CSER_CUDA_VISIBLE_DEVICES`. |
 | `PIPELINE_WORKER_NAME` | Checkpoint name of the pipeline worker (default `pipeline_worker`). A new name replays every event. |
 
-### Accepted but without effect
-
-Nothing in the code reads these: `API_HOST`, `API_PORT`, `CHAT_MAX_HISTORY_MESSAGES`, `BROWSE_DEFAULT_CATEGORY_LIMIT`, `EVAL_JUDGE_PROVIDER`, `EVAL_JUDGE_MODEL`, `EVAL_JUDGE_API_KEY`, `EVAL_JUDGE_TEMPERATURE`. (`API_PORT` does set the host port in `docker-compose.prod.yml`.)
-
 ## Portal (web)
 
 Read when the container starts, so one image works everywhere. For local development `NEXT_PUBLIC_` versions exist too; see [`web/apps/portal/.env.example`](../web/apps/portal/.env.example).

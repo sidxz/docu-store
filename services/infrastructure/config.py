@@ -51,10 +51,6 @@ class Settings(BaseSettings):
     )
     kafka_topic: str = Field(default="docu_store_events", validation_alias="KAFKA_TOPIC")
 
-    # API
-    api_host: str = Field(default="127.0.0.1", validation_alias="API_HOST")
-    api_port: int = Field(default=8000, validation_alias="API_PORT")
-
     # MongoDB
     mongo_uri: str = Field(
         default="mongodb://localhost:27017/?replicaSet=rs0",
@@ -507,11 +503,6 @@ class Settings(BaseSettings):
     )
 
     # Chat settings
-    chat_max_history_messages: int = Field(
-        default=10,
-        validation_alias="CHAT_MAX_HISTORY_MESSAGES",
-        description="Max recent message pairs to include in context window.",
-    )
     chat_max_retrieval_results: int = Field(
         default=10,
         validation_alias="CHAT_MAX_RETRIEVAL_RESULTS",
@@ -723,10 +714,6 @@ class Settings(BaseSettings):
     )
 
     # Browse (tag-based document browser)
-    browse_default_category_limit: int = Field(
-        default=5,
-        validation_alias="BROWSE_DEFAULT_CATEGORY_LIMIT",
-    )
     browse_sticky_categories: str = Field(
         default="date,target",
         validation_alias="BROWSE_STICKY_CATEGORIES",
@@ -800,28 +787,6 @@ class Settings(BaseSettings):
             "Retrieve context at all. When False the model answers from parametric "
             "memory — the zero-retrieval floor for the ablation study."
         ),
-    )
-
-    # Evaluation (LLM-as-judge)
-    eval_judge_provider: Literal["openai", "gemini"] = Field(
-        default="openai",
-        validation_alias="EVAL_JUDGE_PROVIDER",
-        description="LLM provider for evaluation judge.",
-    )
-    eval_judge_model: str = Field(
-        default="gpt-4o",
-        validation_alias="EVAL_JUDGE_MODEL",
-        description="Model name for evaluation judge.",
-    )
-    eval_judge_api_key: str | None = Field(
-        default=None,
-        validation_alias="EVAL_JUDGE_API_KEY",
-        description="API key for evaluation judge LLM.",
-    )
-    eval_judge_temperature: float = Field(
-        default=0.0,
-        validation_alias="EVAL_JUDGE_TEMPERATURE",
-        description="Temperature for evaluation judge (0 for deterministic scoring).",
     )
 
     # Plugin system
