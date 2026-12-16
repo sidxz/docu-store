@@ -194,7 +194,7 @@ do_release() {
   [[ "$yn" =~ ^[Nn]$ ]] && { info "Aborted."; exit 0; }
 
   # 0. Test gate: never tag over a red test.
-  info "Tests for $component…"
+  info "Tests for ${component}…"
   case "$component" in
     services) (cd "$REPO_ROOT/services" && uv run --frozen pytest -q) ;;
     web)      (cd "$REPO_ROOT/web" && pnpm -r lint) ;;
