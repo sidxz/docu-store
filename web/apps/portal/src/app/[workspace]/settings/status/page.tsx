@@ -806,7 +806,7 @@ export default function StatusPage() {
         />
       </div>
 
-      {/* ---- Warnings & Errors (STATUS_LOG_ENABLED) ---- */}
+      {/* ---- Warnings & Errors (only sent with APP_ENV=development) ---- */}
       {data.problems && (
         <div className="mt-6">
           <ProblemsSection problems={data.problems} />

@@ -104,7 +104,7 @@ export interface DetailedHealthResponse {
   models: ModelStatus[];
   config: ConfigSummary;
   workers: WorkerHeartbeat[];
-  /** Null or missing when the deployment has STATUS_LOG_ENABLED off. */
+  /** Null or missing unless the deployment runs with APP_ENV=development. */
   problems?: LogProblem[] | null;
   checked_at: string;
 }

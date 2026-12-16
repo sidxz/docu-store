@@ -115,7 +115,7 @@ class DetailedHealthResponse(BaseModel):
     models: list[ModelStatus]
     config: ConfigSummary
     workers: list[WorkerHeartbeat] = []
-    problems: list[LogProblem] | None = None  # None: STATUS_LOG_ENABLED is off
+    problems: list[LogProblem] | None = None  # None: not a development deployment, or off
     checked_at: str  # ISO timestamp
 
 

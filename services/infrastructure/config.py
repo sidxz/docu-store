@@ -25,8 +25,8 @@ class Settings(BaseSettings):
         default=True,
         validation_alias="STATUS_LOG_ENABLED",
         description=(
-            "Show every process's warnings and errors on the Status page. Any workspace "
-            "admin sees them for the whole deployment, so self-serve always turns it off."
+            "Record every process's warnings and errors and show them on the Status page. "
+            "Only with APP_ENV=development: log lines can hold document text or internals."
         ),
     )
     log_dir: Path = Field(
@@ -400,8 +400,14 @@ class Settings(BaseSettings):
             msg = "AZURE_FOUNDRY_ENDPOINT is required when using azure_foundry."
             raise ValueError(msg)
 
-        # Log lines carry no workspace id: self-serve admins would read each other's.
-        if self.self_serve_enabled or self.user_llm_keys_enabled:
+        # Raw log lines are for whoever runs the servers. APP_ENV has to say development
+        # itself: unset also reads as "development", and may be a forgotten setting.
+        if (
+            self.app_env != "development"
+            or "app_env" not in self.model_fields_set
+            or self.self_serve_enabled
+            or self.user_llm_keys_enabled
+        ):
             self.status_log_enabled = False
 
         return self

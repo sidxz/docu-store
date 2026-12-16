@@ -220,21 +220,32 @@ def test_crash_is_written_before_the_process_ends(handler, sink, monkeypatch) ->
     assert group["latest"]["summary"] == "RuntimeError: no Temporal"
 
 
+_DEV = {"APP_ENV": "development"}
+
+
 @pytest.mark.parametrize(
     ("env", "enabled"),
     [
-        ({}, True),
-        ({"STATUS_LOG_ENABLED": False}, False),
-        ({"STATUS_LOG_ENABLED": True, "APP_SELF_SERVE_ENABLED": True}, False),
-        ({"STATUS_LOG_ENABLED": True, "USER_LLM_KEYS_ENABLED": True}, False),
+        (_DEV, True),
+        ({**_DEV, "STATUS_LOG_ENABLED": False}, False),
+        ({**_DEV, "STATUS_LOG_ENABLED": True, "APP_SELF_SERVE_ENABLED": True}, False),
+        ({**_DEV, "STATUS_LOG_ENABLED": True, "USER_LLM_KEYS_ENABLED": True}, False),
+        # Asking for it does not help outside development.
+        ({"APP_ENV": "production", "STATUS_LOG_ENABLED": True}, False),
+        ({"APP_ENV": "staging", "STATUS_LOG_ENABLED": True}, False),
+        # app_env reads "development" here too, but nobody said so.
+        ({"STATUS_LOG_ENABLED": True}, False),
     ],
 )
-def test_on_by_default_and_always_off_with_self_serve(env: dict, enabled: bool, monkeypatch) -> None:
+def test_only_on_in_a_declared_development_environment(
+    env: dict, enabled: bool, monkeypatch
+) -> None:
     from cryptography.fernet import Fernet
 
-    for name in ("STATUS_LOG_ENABLED", "APP_SELF_SERVE_ENABLED", "USER_LLM_KEYS_ENABLED"):
+    for name in ("APP_ENV", "STATUS_LOG_ENABLED", "APP_SELF_SERVE_ENABLED", "USER_LLM_KEYS_ENABLED"):
         monkeypatch.delenv(name, raising=False)
-    settings = Settings(
-        _env_file=None, USER_LLM_KEYS_SECRET=Fernet.generate_key().decode(), **env
-    )
+    # As a deployment sets them: through the environment.
+    for name, value in env.items():
+        monkeypatch.setenv(name, str(value))
+    settings = Settings(_env_file=None, USER_LLM_KEYS_SECRET=Fernet.generate_key().decode())
     assert settings.status_log_enabled is enabled
