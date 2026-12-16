@@ -4,6 +4,13 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-16
+
+Released as `services-v2.4.1`.
+
+### Fixed
+- The Warnings & Errors list on the Status page masks a search query that an error message repeats, for example in the URL that failed.
+
 ## [2.4.0] - 2026-12-15
 
 Released as `services-v2.4.0` and `web-v2.1.0`.

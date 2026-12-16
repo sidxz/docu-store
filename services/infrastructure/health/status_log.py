@@ -183,7 +183,7 @@ def _describe(record: logging.LogRecord) -> tuple[str, str, str]:
             fields.pop(noise, None)
         searched = [str(fields.pop(k)) for k in _USER_TEXT_FIELDS if fields.get(k)]
         # Masking one or two letters would garble the whole message.
-        searched = [value for value in searched if len(value) > 2]  # noqa: PLR2004
+        searched = [value for value in searched if len(value) > 2]
         if searched:  # an error can repeat it, e.g. inside the URL that failed
             event, trace = _without(searched, event), _without(searched, trace)
             fields = {k: _without(searched, str(v)) for k, v in fields.items()}
