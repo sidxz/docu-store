@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import math
 import threading
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 import structlog
 
 from application.ports.reranker import RerankDocument, Reranker, RerankResult
+from infrastructure.lib.device import Device, resolve_device
 
 if TYPE_CHECKING:
     from sentence_transformers import CrossEncoder as _CrossEncoder
@@ -58,11 +59,11 @@ class CrossEncoderReranker(Reranker):
     def __init__(
         self,
         model_name: str = "cross-encoder/ms-marco-MiniLM-L-12-v2",
-        device: Literal["cpu", "cuda", "mps"] = "cpu",
+        device: Device = "auto",
         abstain_floor: float = _DEFAULT_ABSTAIN_FLOOR,
     ) -> None:
         self.model_name = model_name
-        self.device = device
+        self.device = resolve_device(device)
         self.abstain_floor = abstain_floor
         self._model: _CrossEncoder | None = None
         self._lock = threading.Lock()
@@ -70,7 +71,7 @@ class CrossEncoderReranker(Reranker):
         logger.info(
             "initializing_cross_encoder_reranker",
             model_name=model_name,
-            device=device,
+            device=self.device,
             abstain_floor=abstain_floor,
         )
 

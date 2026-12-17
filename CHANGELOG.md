@@ -4,6 +4,12 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+### Changed
+- The text embedding, structure embedding and reranker models use a GPU when their process can see one. `EMBEDDING_DEVICE`, `SMILES_EMBEDDING_DEVICE` and `RERANKER_DEVICE` now default to `auto` instead of `cpu`, and `docker-compose.prod.yml` no longer sets them. Set `cpu` to keep a model off a shared GPU.
+
+### Fixed
+- The structure embedding model and the reranker fall back to the CPU when the configured device is missing, as the text embedding model already did.
+
 ## [2.7.1] - 2026-12-16
 
 Released as `services-v2.7.1`. Use it with `web-v2.2.0`.

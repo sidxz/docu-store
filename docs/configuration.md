@@ -116,13 +116,13 @@ For a production start, copy [`.env.prod.example`](../.env.prod.example). The so
 | `EMBEDDING_BASE_URL` |  | text | OpenAI-compatible endpoint for provider=openai (e.g. an Azure AI Foundry v1 URL). |
 | `EMBEDDING_MODEL_NAME` | `ibm-granite/granite-embedding-english-r2` | text | Changing it requires re-embedding every document. |
 | `EMBEDDING_DIMENSIONS` | `768` | whole number | Vector dimensionality of the Qdrant text/summary collections. |
-| `EMBEDDING_DEVICE` | `cpu` | `cpu`, `cuda`, `mps` | Where the text embedding model runs. |
+| `EMBEDDING_DEVICE` | `auto` | `auto`, `cpu`, `cuda`, `mps` | Where the text embedding model runs. `auto` picks CUDA, then Apple MPS, then the CPU. A device that is missing falls back to the CPU. |
 | `EMBEDDING_QUERY_PREFIX` |  | text | Prefix for query text, for models trained with one. Blank uses the model's known prefix (nomic-embed-text-v1.5: 'search_query: '); granite uses none. |
 | `EMBEDDING_DOCUMENT_PREFIX` |  | text | Prefix for document text, for models trained with one. |
 | `SMILES_EMBEDDING_MODEL_NAME` | `DeepChem/ChemBERTa-77M-MTR` | text | Structure embedding model. |
-| `SMILES_EMBEDDING_DEVICE` | `cpu` | `cpu`, `cuda`, `mps` | Where the structure embedding model runs. |
+| `SMILES_EMBEDDING_DEVICE` | `auto` | `auto`, `cpu`, `cuda`, `mps` | Where the structure embedding model runs. Same choices as `EMBEDDING_DEVICE`. |
 | `RERANKER_MODEL_NAME` | `cross-encoder/ms-marco-MiniLM-L-12-v2` | text | Model that re-orders search results. |
-| `RERANKER_DEVICE` | `cpu` | `cpu`, `cuda`, `mps` | Where the reranker runs. |
+| `RERANKER_DEVICE` | `auto` | `auto`, `cpu`, `cuda`, `mps` | Where the reranker runs. Same choices as `EMBEDDING_DEVICE`. |
 | `RERANKER_ENABLED` | `true` | `true`, `false` | Turn the reranker on or off. |
 | `RERANKER_ABSTAIN_FLOOR` | `0.05` | number | If no candidate scores above this, the reranker returns the first-stage order unscored instead of a ranking it has no signal for. Calibrated to the model's score distribution -- retune when changing RERANKER_MODEL_NAME. 0 disables abstention. |
 | `CHUNK_SIZE` | `1000` | whole number | Max characters per chunk (~200-250 tokens). Adjust when switching models. |

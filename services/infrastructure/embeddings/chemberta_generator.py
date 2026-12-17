@@ -3,13 +3,14 @@ from __future__ import annotations
 import asyncio
 import threading
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import structlog
 
 from application.ports.embedding_generator import EmbeddingGenerator
 from domain.value_objects.text_embedding import TextEmbedding
+from infrastructure.lib.device import Device, resolve_device
 
 if TYPE_CHECKING:
     import torch
@@ -33,15 +34,15 @@ class ChemBertaEmbeddingGenerator(EmbeddingGenerator):
     def __init__(
         self,
         model_name: str = "DeepChem/ChemBERTa-77M-MTR",
-        device: Literal["cpu", "cuda", "mps"] = "cpu",
+        device: Device = "auto",
     ) -> None:
         self.model_name = model_name
-        self.device = device
+        self.device = resolve_device(device)
 
         logger.info(
             "initializing_chemberta_generator",
             model_name=model_name,
-            device=device,
+            device=self.device,
         )
 
         # Lazy-loaded on first use — heavy imports kept out of module scope

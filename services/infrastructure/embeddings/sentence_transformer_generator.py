@@ -3,13 +3,14 @@ from __future__ import annotations
 import asyncio
 import threading
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import structlog
 
 from application.ports.embedding_generator import EmbeddingGenerator
 from domain.value_objects.text_embedding import TextEmbedding
+from infrastructure.lib.device import Device, resolve_device
 
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
@@ -38,7 +39,7 @@ class SentenceTransformerGenerator(EmbeddingGenerator):
     def __init__(
         self,
         model_name: str = "ibm-granite/granite-embedding-english-r2",
-        device: Literal["cpu", "cuda", "mps"] = "cpu",
+        device: Device = "auto",
         query_prefix: str = "",
         document_prefix: str = "",
     ) -> None:
@@ -46,13 +47,13 @@ class SentenceTransformerGenerator(EmbeddingGenerator):
 
         Args:
             model_name: HuggingFace model name or path
-            device: Device to run the model on (cpu, cuda, or mps for Apple Silicon)
+            device: Device to run the model on; auto picks the best one available
             query_prefix: Prefix prepended to query text, for models trained with one
             document_prefix: Prefix prepended to document text, for models trained with one
 
         """
         self.model_name = model_name
-        self.device = self._resolve_device(device)
+        self.device = resolve_device(device)
         known_query, known_document = KNOWN_PREFIXES.get(model_name, ("", ""))
         self.query_prefix = query_prefix or known_query
         self.document_prefix = document_prefix or known_document
@@ -67,18 +68,6 @@ class SentenceTransformerGenerator(EmbeddingGenerator):
         self._model: SentenceTransformer | None = None
         self._dimensions: int | None = None
         self._lock = threading.Lock()
-
-    def _resolve_device(self, device: str) -> str:
-        """Resolve and validate the device."""
-        import torch  # heavy import — deferred until first instantiation
-
-        if device == "cuda" and not torch.cuda.is_available():
-            logger.warning("cuda_not_available_falling_back_to_cpu")
-            return "cpu"
-        if device == "mps" and not torch.backends.mps.is_available():
-            logger.warning("mps_not_available_falling_back_to_cpu")
-            return "cpu"
-        return device
 
     def _ensure_model_loaded(self) -> None:
         """Lazy load the model on first use (thread-safe double-check locking)."""

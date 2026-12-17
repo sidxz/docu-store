@@ -40,9 +40,6 @@ services:
       MONGO_URI: mongodb://mongo:27017/?replicaSet=rs0
       TEMPORAL_ADDRESS: temporal:7233
       QDRANT_URL: http://qdrant:6333
-      EMBEDDING_DEVICE: cpu
-      SMILES_EMBEDDING_DEVICE: cpu
-      RERANKER_DEVICE: cpu
       APP_ENV: production
     ports:
       - "${API_PORT:-8002}:8000"
@@ -108,9 +105,6 @@ services:
       TEMPORAL_ADDRESS: temporal:7233
       QDRANT_URL: http://qdrant:6333
       MONGO_URI: mongodb://mongo:27017/?replicaSet=rs0
-      EMBEDDING_DEVICE: cpu
-      SMILES_EMBEDDING_DEVICE: cpu
-      RERANKER_DEVICE: cpu
       TEMPORAL_MAX_CONCURRENT_ACTIVITIES: ${TEMPORAL_MAX_CONCURRENT_ACTIVITIES:-5}
     volumes:
       - huggingface-cache:/home/docustore/.cache/huggingface

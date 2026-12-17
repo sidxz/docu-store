@@ -190,8 +190,8 @@ class Settings(BaseSettings):
         validation_alias="EMBEDDING_DIMENSIONS",
         description="Vector dimensionality of the Qdrant text/summary collections.",
     )
-    embedding_device: Literal["cpu", "cuda", "mps"] = Field(
-        default="cpu",
+    embedding_device: Literal["auto", "cpu", "cuda", "mps"] = Field(
+        default="auto",
         validation_alias="EMBEDDING_DEVICE",
     )
     embedding_query_prefix: str = Field(
@@ -213,8 +213,8 @@ class Settings(BaseSettings):
         default="DeepChem/ChemBERTa-77M-MTR",
         validation_alias="SMILES_EMBEDDING_MODEL_NAME",
     )
-    smiles_embedding_device: Literal["cpu", "cuda", "mps"] = Field(
-        default="cpu",
+    smiles_embedding_device: Literal["auto", "cpu", "cuda", "mps"] = Field(
+        default="auto",
         validation_alias="SMILES_EMBEDDING_DEVICE",
     )
 
@@ -223,8 +223,8 @@ class Settings(BaseSettings):
         default="cross-encoder/ms-marco-MiniLM-L-12-v2",
         validation_alias="RERANKER_MODEL_NAME",
     )
-    reranker_device: Literal["cpu", "cuda", "mps"] = Field(
-        default="cpu",
+    reranker_device: Literal["auto", "cpu", "cuda", "mps"] = Field(
+        default="auto",
         validation_alias="RERANKER_DEVICE",
     )
     reranker_enabled: bool = Field(

@@ -184,7 +184,7 @@ These are hardcoded in the compose `environment:` block — you don't need to se
 | `TEMPORAL_ADDRESS` | `temporal:7233` | Using Temporal Cloud |
 | `QDRANT_URL` | `http://qdrant:6333` | Using Qdrant Cloud |
 | `KAFKA_BOOTSTRAP_SERVERS` | `kafka:9092` | Using external Kafka/Confluent |
-| `EMBEDDING_DEVICE` | `cpu` | Set `cuda` for GPU nodes |
+| `EMBEDDING_DEVICE` | `auto` | Uses a GPU if the process can see one. Set `cpu` to keep it off the GPU |
 
 #### Authentication (Duar)
 
