@@ -248,10 +248,12 @@ Text embeddings run locally on CPU by default (`ibm-granite/granite-embedding-en
 
 ```env
 EMBEDDING_MODEL_NAME=ibm-granite/granite-embedding-english-r2
-# EMBEDDING_MODEL_PROVIDER=openai          # sentence-transformers (default) | openai | gemini | openrouter
+# EMBEDDING_MODEL_PROVIDER=openai          # sentence-transformers (default) | openai | gemini | openrouter | azure_foundry
 # EMBEDDING_API_KEY=...                    # falls back to OPENAI_API_KEY / GOOGLE_API_KEY
-# EMBEDDING_BASE_URL=...                   # provider=openai: any OpenAI-compatible endpoint (e.g. Azure AI Foundry)
+# EMBEDDING_BASE_URL=...                   # provider=openai: any OpenAI-compatible endpoint (e.g. Azure AI Foundry with a key)
 ```
+
+`azure_foundry` needs no key. It uses `AZURE_FOUNDRY_ENDPOINT` and AKS Workload Identity, which must reach both the API and the Temporal CPU/IO worker; `EMBEDDING_MODEL_NAME` is the deployment name of a `text-embedding-3` model.
 
 Changing the model requires re-embedding: **Settings → Status → Re-embed Documents** in each workspace. The Status page flags vectors left over from another model. Details: [Embedding Models](https://docustore.io/docs/integration/embeddings).
 

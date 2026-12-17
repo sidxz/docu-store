@@ -111,7 +111,7 @@ For a production start, copy [`.env.prod.example`](../.env.prod.example). The so
 
 | Variable | Default | Values | What it does |
 |---|---|---|---|
-| `EMBEDDING_MODEL_PROVIDER` | `sentence-transformers` | `sentence-transformers`, `openai`, `gemini`, `openrouter` | sentence-transformers runs EMBEDDING_MODEL_NAME locally; the others call that model over the provider's API at EMBEDDING_DIMENSIONS dimensions. |
+| `EMBEDDING_MODEL_PROVIDER` | `sentence-transformers` | `sentence-transformers`, `openai`, `gemini`, `openrouter`, `azure_foundry` | sentence-transformers runs EMBEDDING_MODEL_NAME locally; the others call that model over the provider's API at EMBEDDING_DIMENSIONS dimensions. azure_foundry uses AZURE_FOUNDRY_ENDPOINT with AKS Workload Identity, no key; EMBEDDING_MODEL_NAME is the deployment name. |
 | `EMBEDDING_API_KEY` |  | text | **Secret.** API embedding key. Falls back to OPENAI_API_KEY / GOOGLE_API_KEY. |
 | `EMBEDDING_BASE_URL` |  | text | OpenAI-compatible endpoint for provider=openai (e.g. an Azure AI Foundry v1 URL). |
 | `EMBEDDING_MODEL_NAME` | `ibm-granite/granite-embedding-english-r2` | text | Changing it requires re-embedding every document. |
@@ -193,7 +193,7 @@ Leave these at their defaults; changing one on a running system hides the existi
 |---|---|
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_ENDPOINT_URL` | **Secret.** S3 storage (`BLOB_BASE_URL=s3://…`). `AWS_ENDPOINT_URL` only for MinIO, R2 and similar. |
 | `AZURE_STORAGE_ACCOUNT_NAME`, `AZURE_STORAGE_ACCOUNT_KEY`, `AZURE_STORAGE_CONNECTION_STRING` | **Secret.** Azure Blob Storage (`BLOB_BASE_URL=az://…`). The account name alone signs in with a managed identity. |
-| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_FEDERATED_TOKEN_FILE` | AKS Workload Identity for `azure_foundry`. AKS sets them. |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_FEDERATED_TOKEN_FILE` | AKS Workload Identity for `azure_foundry`. AKS sets them. The API and the LLM worker need them, and the CPU/IO worker too when `EMBEDDING_MODEL_PROVIDER=azure_foundry`. |
 | `OPENAI_BASE_URL` | Sends `openai` calls to another OpenAI-compatible address. |
 | `HF_HOME` | Cache folder for downloaded models. |
 | `CUDA_VISIBLE_DEVICES` | GPUs the process may use. See `CSER_CUDA_VISIBLE_DEVICES`. |

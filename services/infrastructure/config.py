@@ -160,15 +160,17 @@ class Settings(BaseSettings):
     )
 
     # Embeddings
-    embedding_model_provider: Literal["sentence-transformers", "openai", "gemini", "openrouter"] = (
-        Field(
-            default="sentence-transformers",
-            validation_alias="EMBEDDING_MODEL_PROVIDER",
-            description=(
-                "sentence-transformers runs EMBEDDING_MODEL_NAME locally; the others call "
-                "that model over the provider's API at EMBEDDING_DIMENSIONS dimensions."
-            ),
-        )
+    embedding_model_provider: Literal[
+        "sentence-transformers", "openai", "gemini", "openrouter", "azure_foundry"
+    ] = Field(
+        default="sentence-transformers",
+        validation_alias="EMBEDDING_MODEL_PROVIDER",
+        description=(
+            "sentence-transformers runs EMBEDDING_MODEL_NAME locally; the others call "
+            "that model over the provider's API at EMBEDDING_DIMENSIONS dimensions. "
+            "azure_foundry uses AZURE_FOUNDRY_ENDPOINT with AKS Workload Identity, no key; "
+            "EMBEDDING_MODEL_NAME is the deployment name."
+        ),
     )
     embedding_api_key: str | None = Field(
         default=None,
@@ -391,6 +393,7 @@ class Settings(BaseSettings):
             self.llm_provider,
             self.chat_llm_provider,
             self.ner_llm_provider,
+            self.embedding_model_provider,
         )
         if uses_foundry and not self.azure_foundry_endpoint:
             msg = "AZURE_FOUNDRY_ENDPOINT is required when using azure_foundry."

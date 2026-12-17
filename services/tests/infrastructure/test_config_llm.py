@@ -23,6 +23,7 @@ def test_foundry_settings_require_endpoint(monkeypatch: pytest.MonkeyPatch) -> N
         "LLM_PROVIDER",
         "CHAT_LLM_PROVIDER",
         "NER_LLM_PROVIDER",
+        "EMBEDDING_MODEL_PROVIDER",
         "AZURE_FOUNDRY_ENDPOINT",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -32,6 +33,8 @@ def test_foundry_settings_require_endpoint(monkeypatch: pytest.MonkeyPatch) -> N
         Settings(_env_file=None, CHAT_LLM_PROVIDER="azure_foundry")
     with pytest.raises(ValueError, match="AZURE_FOUNDRY_ENDPOINT"):
         Settings(_env_file=None, NER_LLM_PROVIDER="azure_foundry")
+    with pytest.raises(ValueError, match="AZURE_FOUNDRY_ENDPOINT"):
+        Settings(_env_file=None, EMBEDDING_MODEL_PROVIDER="azure_foundry")
     settings = Settings(
         _env_file=None,
         LLM_PROVIDER="azure_foundry",

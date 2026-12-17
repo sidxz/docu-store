@@ -89,7 +89,8 @@ async def test_provider_auth_failure_is_typed() -> None:
 def _settings(**kw):
     base = dict(embedding_model_provider="openai", embedding_model_name="text-embedding-3-small",
                 embedding_api_key=None, embedding_base_url=None, openai_api_key=None,
-                google_api_key=None, embedding_query_prefix="", embedding_document_prefix="")
+                google_api_key=None, embedding_query_prefix="", embedding_document_prefix="",
+                azure_foundry_endpoint=None)
     return SimpleNamespace(**{**base, **kw})
 
 
@@ -109,3 +110,101 @@ def test_env_spec_known_gemini_model_brings_prefixes() -> None:
     assert spec.sdk == "gemini"
     assert spec.query_prefix.startswith("task: search result")
     assert spec.document_prefix.startswith("title: none")
+
+
+def _foundry_settings(endpoint="https://acct.openai.azure.com/", **kw):
+    return _settings(embedding_model_provider="azure_foundry", embedding_model_name="my-deployment",
+                     azure_foundry_endpoint=endpoint, **kw)
+
+
+def test_foundry_spec_needs_no_key_and_ignores_the_openai_ones() -> None:
+    spec = env_embedding_spec(_foundry_settings(
+        embedding_api_key="k", openai_api_key="sk", embedding_base_url="https://elsewhere/v1"))
+    assert (spec.api_key, spec.missing_key_message) == (None, None)
+    assert spec.base_url == "https://acct.openai.azure.com/openai/v1/"
+
+
+@pytest.mark.parametrize("endpoint", ["http://acct.openai.azure.com", "https://u:p@acct.example"])
+def test_foundry_unsafe_endpoint_stops_startup(endpoint) -> None:
+    with pytest.raises(ValueError, match="HTTPS"):
+        env_embedding_spec(_foundry_settings(endpoint))
+
+
+async def test_foundry_missing_identity_is_a_typed_auth_error(monkeypatch) -> None:
+    for name in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_FEDERATED_TOKEN_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    gen = ApiEmbeddingGenerator(env_embedding_spec(_foundry_settings()), DIMS)
+    with pytest.raises(LLMAuthError, match="Workload Identity"):
+        await gen.generate_text_embedding("x")
+
+
+@pytest.fixture
+def foundry_server(monkeypatch):
+    """A local server shaped like Foundry's v1 embeddings route; yields (settings, requests seen)."""
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from infrastructure.llm import model_builder
+
+    seen: list[dict] = []
+
+    class Foundry(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            seen.append({"path": self.path, "auth": self.headers["authorization"], **body})
+            reply = json.dumps({
+                "object": "list", "model": "m", "usage": {"prompt_tokens": 1, "total_tokens": 1},
+                "data": [{"object": "embedding", "index": i, "embedding": [0.1] * body["dimensions"]}
+                         for i in range(len(body["input"]))],
+            }).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(reply)))
+            self.end_headers()
+            self.wfile.write(reply)
+
+        def log_message(self, *_args):
+            pass
+
+    monkeypatch.setattr(model_builder, "_validate_azure_foundry_endpoint", lambda _url: None)
+    server = HTTPServer(("127.0.0.1", 0), Foundry)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield _foundry_settings(f"http://127.0.0.1:{server.server_port}"), seen
+    server.shutdown()
+    server.server_close()
+
+
+async def test_foundry_over_the_wire_asks_for_a_token_on_every_request(monkeypatch, foundry_server):
+    from infrastructure.llm import model_builder
+
+    settings, seen = foundry_server
+    tokens = iter(["entra-1", "entra-2"])
+    monkeypatch.setattr(
+        model_builder, "_azure_foundry_token_provider", lambda: lambda: next(tokens)
+    )
+    gen = ApiEmbeddingGenerator(env_embedding_spec(settings), 768)
+
+    query = await gen.generate_text_embedding("aspirin")
+    docs = await gen.generate_batch_embeddings(["a", "b"])
+
+    assert [r["auth"] for r in seen] == ["Bearer entra-1", "Bearer entra-2"]
+    assert {(r["path"], r["model"], r["dimensions"]) for r in seen} == {
+        ("/openai/v1/embeddings", "my-deployment", 768)
+    }
+    assert query.dimensions == 768
+    assert {e.model_name for e in [query, *docs]} == {"my-deployment"}
+
+
+async def test_foundry_token_failure_is_a_typed_auth_error(monkeypatch, foundry_server):
+    from infrastructure.llm import model_builder
+
+    settings, seen = foundry_server
+
+    def denied() -> str:
+        raise LLMAuthError("Azure Foundry Workload Identity token acquisition failed.")
+
+    monkeypatch.setattr(model_builder, "_azure_foundry_token_provider", lambda: denied)
+    with pytest.raises(LLMAuthError, match="token acquisition"):
+        await ApiEmbeddingGenerator(env_embedding_spec(settings), 768).generate_text_embedding("x")
+    assert seen == []

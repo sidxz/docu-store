@@ -4,6 +4,9 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+### Added
+- Text embeddings can run on Azure AI Foundry without an API key: `EMBEDDING_MODEL_PROVIDER=azure_foundry` signs in with AKS Workload Identity. The Temporal CPU/IO worker needs the identity too.
+
 ### Changed
 - The text embedding, structure embedding and reranker models use a GPU when their process can see one. `EMBEDDING_DEVICE`, `SMILES_EMBEDDING_DEVICE` and `RERANKER_DEVICE` now default to `auto` instead of `cpu`, and `docker-compose.prod.yml` no longer sets them. Set `cpu` to keep a model off a shared GPU.
 

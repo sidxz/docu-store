@@ -56,7 +56,7 @@ class EmbeddingSpec:
     """Everything an API embedding call needs. Frozen: it is the client cache key."""
 
     model: str  # recorded as the vector's model_name
-    sdk: str  # openai | gemini
+    sdk: str  # openai | gemini | azure_foundry
     provider_model: str
     api_key: str | None = field(default=None, repr=False)
     base_url: str | None = None

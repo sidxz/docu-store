@@ -1,5 +1,5 @@
 """Text embeddings from a hosted API: OpenAI-compatible (OpenAI, OpenRouter, any
-``/v1/embeddings`` endpoint) or Gemini.
+``/v1/embeddings`` endpoint), Azure AI Foundry (no key, Workload Identity) or Gemini.
 
 Same split as the local model: ``generate_text_embedding`` is the query side,
 ``generate_batch_embeddings`` the document side. Every call asks for the
@@ -10,6 +10,7 @@ or worse, accepts into the wrong space.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -23,13 +24,15 @@ from domain.value_objects.text_embedding import TextEmbedding
 from infrastructure.llm.errors import translate_provider_errors
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from infrastructure.config import Settings
 
 logger = structlog.get_logger()
 
 # Inputs per request: Gemini caps a batch at 100; OpenAI allows 2048 but also
 # caps total tokens per request, and OpenRouter sits in front of both.
-_BATCH_SIZE = {"gemini": 100, "openai": 128}
+_BATCH_SIZE = {"gemini": 100, "openai": 128, "azure_foundry": 128}
 _TIMEOUT_SECONDS = 60.0
 
 
@@ -49,7 +52,9 @@ class ApiEmbeddingGenerator:
                 from openai import AsyncOpenAI
 
                 self._client = AsyncOpenAI(
-                    api_key=self._spec.api_key,
+                    api_key=_foundry_token()
+                    if self._spec.sdk == "azure_foundry"
+                    else self._spec.api_key,
                     base_url=self._spec.base_url,
                     timeout=_TIMEOUT_SECONDS,
                 )
@@ -84,7 +89,8 @@ class ApiEmbeddingGenerator:
         return vectors
 
     async def _embed(self, texts: list[str]) -> list[list[float]]:
-        if self._spec.missing_key_message or not self._spec.api_key:
+        needs_key = self._spec.sdk != "azure_foundry"
+        if self._spec.missing_key_message or (needs_key and not self._spec.api_key):
             raise LLMNotConfiguredError(
                 self._spec.missing_key_message or "No API key configured for embeddings."
             )
@@ -146,6 +152,38 @@ class ApiEmbeddingGenerator:
         }
 
 
+def _foundry_token() -> Callable[[], Awaitable[str]]:
+    """Entra token callback; the SDK awaits it before every request.
+
+    Built with the client, on first use: every process builds the container,
+    including pods without a Workload Identity.
+    """
+    from infrastructure.llm import model_builder
+
+    get_token = model_builder._azure_foundry_token_provider()
+
+    async def token() -> str:
+        return await asyncio.to_thread(get_token)  # a refresh is a blocking HTTP call
+
+    return token
+
+
+def _foundry_spec(settings: Settings) -> EmbeddingSpec:
+    """Checked here, at startup, so a token can never go to an unsafe endpoint."""
+    from infrastructure.llm import model_builder
+
+    endpoint = settings.azure_foundry_endpoint or ""
+    model_builder._validate_azure_foundry_endpoint(endpoint)
+    return EmbeddingSpec(
+        model=settings.embedding_model_name,
+        sdk="azure_foundry",
+        provider_model=settings.embedding_model_name,  # the deployment name
+        base_url=model_builder._azure_foundry_v1_base_url(endpoint),
+        query_prefix=settings.embedding_query_prefix,
+        document_prefix=settings.embedding_document_prefix,
+    )
+
+
 def env_embedding_spec(settings: Settings) -> EmbeddingSpec:
     """The server-wide API model (EMBEDDING_MODEL_PROVIDER other than sentence-transformers).
 
@@ -153,6 +191,8 @@ def env_embedding_spec(settings: Settings) -> EmbeddingSpec:
     closed with LLMNotConfiguredError instead of the process refusing to start.
     """
     provider = settings.embedding_model_provider
+    if provider == "azure_foundry":
+        return _foundry_spec(settings)
     model = settings.embedding_model_name
     api_key = settings.embedding_api_key or {
         "openai": settings.openai_api_key,
