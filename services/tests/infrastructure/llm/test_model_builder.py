@@ -609,3 +609,18 @@ def test_tamu_gets_no_null_content_with_a_tool_call() -> None:
     )
     assert [m["content"] for m in payload["messages"]] == ["q", "", "r"]
     assert payload["messages"][1]["tool_calls"][0]["function"]["name"] == "search"
+
+
+def test_tamu_is_never_sent_a_temperature() -> None:
+    """TAMU AI answers 400 to any temperature but 1 on its GPT models (seen 2026-12-21)."""
+    llm = model_builder.build_chat_model(
+        provider="openai",
+        model_name="gpt-6-luna",
+        temperature=0.1,
+        api_key="k",  # pragma: allowlist secret
+        base_url=model_builder.TAMU_AI_BASE_URL,
+        allow_cloud=True,
+    )
+    assert "temperature" not in llm._get_request_payload([HumanMessage("q")])
+    # A per-call override (``llm.bind(temperature=...)``) arrives here as a kwarg.
+    assert "temperature" not in llm._get_request_payload([HumanMessage("q")], temperature=0.3)

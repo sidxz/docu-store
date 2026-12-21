@@ -131,10 +131,15 @@ def _reasoning_kwargs(provider: str, reasoning: str | None, model_name: str) -> 
 
 
 class _TamuChatOpenAI(ChatOpenAI):
-    """TAMU AI refuses the null content LangChain sends with a tool call (HTTP 422)."""
+    """TAMU AI refuses the null content LangChain sends with a tool call (HTTP 422).
+
+    It also answers 400 to any ``temperature`` but 1 on its GPT models, whatever the
+    reasoning effort (seen 2026-12-21 on gpt-5.6 and gpt-6), so none is sent.
+    """
 
     def _get_request_payload(self, *args: Any, **kwargs: Any) -> dict:
         payload = super()._get_request_payload(*args, **kwargs)
+        payload.pop("temperature", None)
         for message in payload.get("messages", []):
             if message.get("content") is None:
                 message["content"] = ""
