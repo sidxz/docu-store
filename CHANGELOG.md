@@ -4,6 +4,10 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-12-21
+
+Released as `services-v2.7.2`. Use it with `web-v2.2.0`.
+
 ### Added
 - `TAMU_AI_MODELS` lists the models a TAMU AI workspace may pick, so a model TAMU AI adds later needs no new release. See [docs/configuration.md](docs/configuration.md).
 - TAMU AI workspaces can pick `gpt-6-luna` and `gpt-6-sol`.
