@@ -125,3 +125,11 @@ def test_flag_off_needs_no_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("USER_LLM_KEYS_ENABLED", "USER_LLM_KEYS_SECRET"):
         monkeypatch.delenv(name, raising=False)
     assert Settings(_env_file=None).user_llm_keys_secret is None
+
+
+def test_tamu_models_are_a_comma_list_and_blank_means_the_built_in_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert _isolated_settings(monkeypatch, "TAMU_AI_MODELS").tamu_ai_models_list == ()
+    monkeypatch.setenv("TAMU_AI_MODELS", " gpt-7-luna, gpt-7-sol ,")
+    assert Settings(_env_file=None).tamu_ai_models_list == ("gpt-7-luna", "gpt-7-sol")

@@ -467,8 +467,18 @@ async def resume_workspace_reembed(
 
 
 def _offered(settings: Settings) -> dict[str, ProviderPreset]:
-    """Providers a workspace may add or switch to; TAMU AI only where the deployment opts in."""
-    return {pid: p for pid, p in PRESETS.items() if pid != "tamu" or settings.tamu_ai_enabled}
+    """Providers a workspace may add or switch to; TAMU AI only where the deployment opts in.
+
+    TAMU_AI_MODELS, when set, replaces TAMU's built-in model list and its first
+    model becomes the default, so a new TAMU model needs no release.
+    """
+    offered = {pid: p for pid, p in PRESETS.items() if pid != "tamu" or settings.tamu_ai_enabled}
+    models = settings.tamu_ai_models_list
+    if models and "tamu" in offered:
+        offered["tamu"] = replace(
+            offered["tamu"], model=models[0], chat_model=models[0], models=models
+        )
+    return offered
 
 
 def _presets_dto(settings: Settings) -> dict[str, LLMProviderPreset]:
@@ -486,9 +496,11 @@ async def _suggestions_dto(settings: Settings) -> dict[str, list[str]]:
     }
 
 
-def _chosen_models(provider: str, model: str | None, chat_model: str | None) -> tuple[str, str]:
+def _chosen_models(
+    settings: Settings, provider: str, model: str | None, chat_model: str | None
+) -> tuple[str, str]:
     """Blank → the preset's default; a provider with a fixed model list allows nothing else."""
-    preset = PRESETS[provider]
+    preset = _offered(settings)[provider]
     picked = (model or preset.model, chat_model or preset.chat_model)
     if preset.models and not set(picked) <= set(preset.models):
         raise HTTPException(
@@ -589,7 +601,7 @@ async def set_llm_provider(
             detail="api_key must be between 8 and 512 characters.",
         )
     preset = PRESETS[_known_provider(body.provider, _offered(settings))]
-    model, chat_model = _chosen_models(body.provider, body.model, body.chat_model)
+    model, chat_model = _chosen_models(settings, body.provider, body.model, body.chat_model)
 
     if api_key is None:
         stored = await store.get_config(auth.workspace_id, body.provider)
@@ -691,7 +703,7 @@ async def probe_llm_provider(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"No {provider} key stored."
         )
     if body is not None:
-        model, chat_model = _chosen_models(provider, body.model, body.chat_model)
+        model, chat_model = _chosen_models(settings, provider, body.model, body.chat_model)
         cfg = replace(cfg, model=model, chat_model=chat_model)
     results = await probe_user_llm_config(cfg, allow_cloud=settings.allow_cloud_llm)
     lanes = {

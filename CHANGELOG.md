@@ -4,6 +4,13 @@ Changes to the API, workers and web portal. The CLI keeps its own log in [cli/CH
 
 ## [Unreleased]
 
+### Added
+- `TAMU_AI_MODELS` lists the models a TAMU AI workspace may pick, so a model TAMU AI adds later needs no new release. See [docs/configuration.md](docs/configuration.md).
+- TAMU AI workspaces can pick `gpt-6-luna` and `gpt-6-sol`.
+
+### Fixed
+- TAMU AI works again for chat, summaries and the provider test. TAMU AI now rejects the `temperature` setting on its GPT models, so it is no longer sent.
+
 ## [2.7.1] - 2026-12-16
 
 Released as `services-v2.7.1`. Use it with `web-v2.2.0`.

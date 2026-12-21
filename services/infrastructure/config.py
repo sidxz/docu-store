@@ -359,6 +359,19 @@ class Settings(BaseSettings):
             "Only Texas A&M members can get a key, so it is off unless a deployment opts in."
         ),
     )
+    tamu_ai_models: str = Field(
+        default="",
+        validation_alias="TAMU_AI_MODELS",
+        description=(
+            "Models a TAMU AI workspace may pick, comma-separated; the first is the "
+            "default for new keys. Blank uses the built-in list. Read by the API only."
+        ),
+    )
+
+    @property
+    def tamu_ai_models_list(self) -> tuple[str, ...]:
+        return tuple(m.strip() for m in self.tamu_ai_models.split(",") if m.strip())
+
     user_llm_keys_secret: str | None = Field(
         default=None,
         validation_alias="USER_LLM_KEYS_SECRET",

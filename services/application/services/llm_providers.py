@@ -15,6 +15,8 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 # Texas A&M's TAMU AI Chat (Open WebUI); offered only when TAMU_AI_ENABLED=true.
 TAMU_AI_BASE_URL = "https://chat-api.tamu.ai/openai"
 TAMU_LUNA, TAMU_SOL = "protected.gpt-5.6-luna", "protected.gpt-5.6-sol"
+# The models a TAMU workspace may pick. TAMU lists its newer ones without the prefix.
+TAMU_MODELS = (TAMU_LUNA, TAMU_SOL, "gpt-6-luna", "gpt-6-sol")
 
 
 @dataclass(frozen=True)
@@ -32,9 +34,7 @@ PRESETS: dict[str, ProviderPreset] = {
     ),
     "openai": ProviderPreset("openai", None, "gpt-5-mini", "gpt-5"),
     "gemini": ProviderPreset("gemini", None, "gemini-2.5-flash", "gemini-2.5-pro"),
-    "tamu": ProviderPreset(
-        "openai", TAMU_AI_BASE_URL, TAMU_LUNA, TAMU_LUNA, models=(TAMU_LUNA, TAMU_SOL)
-    ),
+    "tamu": ProviderPreset("openai", TAMU_AI_BASE_URL, TAMU_LUNA, TAMU_LUNA, models=TAMU_MODELS),
 }
 
 

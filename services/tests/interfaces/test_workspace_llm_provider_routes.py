@@ -98,13 +98,21 @@ class FakeContainer:
 
 
 def _client(
-    store: FakeStore, *, enabled: bool = True, role: str = "admin", tamu: bool = False
+    store: FakeStore,
+    *,
+    enabled: bool = True,
+    role: str = "admin",
+    tamu: bool = False,
+    tamu_models: tuple[str, ...] = (),
 ) -> TestClient:
     strip_authz_middleware(app)
     app.dependency_overrides[get_container] = lambda: FakeContainer(
         {
             Settings: SimpleNamespace(
-                user_llm_keys_enabled=enabled, allow_cloud_llm=True, tamu_ai_enabled=tamu
+                user_llm_keys_enabled=enabled,
+                allow_cloud_llm=True,
+                tamu_ai_enabled=tamu,
+                tamu_ai_models_list=tamu_models,
             ),
             UserLLMConfigStore: store,
         },
@@ -469,6 +477,7 @@ def test_every_write_and_the_probe_are_admin_only() -> None:
 # ── TAMU AI: a deployment opt-in with a fixed model list ──
 
 LUNA, SOL = "protected.gpt-5.6-luna", "protected.gpt-5.6-sol"
+LUNA6, SOL6 = "gpt-6-luna", "gpt-6-sol"  # TAMU lists its newer models without the prefix
 
 
 def test_tamu_is_offered_only_where_the_deployment_turns_it_on() -> None:
@@ -479,7 +488,7 @@ def test_tamu_is_offered_only_where_the_deployment_turns_it_on() -> None:
 
     body = _client(FakeStore(), tamu=True).get("/workspace/llm-provider").json()
     assert body["presets"]["tamu"] == {"model": LUNA, "chat_model": LUNA}
-    assert body["suggestions"]["tamu"] == [LUNA, SOL]
+    assert body["suggestions"]["tamu"] == [LUNA, SOL, LUNA6, SOL6]
 
 
 def test_tamu_saves_luna_or_sol_and_nothing_else(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -493,4 +502,28 @@ def test_tamu_saves_luna_or_sol_and_nothing_else(monkeypatch: pytest.MonkeyPatch
 
     resp = c.put("/workspace/llm-provider", json={"provider": "tamu", "api_key": KEY, "model": "protected.gpt-5"})
     assert resp.status_code == 422
+    assert len(store.set_calls) == 1
+
+    body = {"provider": "tamu", "api_key": KEY, "model": LUNA6, "chat_model": SOL6}
+    assert c.put("/workspace/llm-provider", json=body).status_code == 204
+    assert store.set_calls[-1] == body
+
+
+def test_tamu_models_come_from_the_deployment_when_it_lists_them() -> None:
+    """TAMU_AI_MODELS replaces the built-in list, and its first model is the default."""
+    store = FakeStore()
+    c = _client(store, tamu=True, tamu_models=("gpt-7-luna", "gpt-7-sol"))
+
+    body = c.get("/workspace/llm-provider").json()
+    assert body["presets"]["tamu"] == {"model": "gpt-7-luna", "chat_model": "gpt-7-luna"}
+    assert body["suggestions"]["tamu"] == ["gpt-7-luna", "gpt-7-sol"]
+
+    assert c.put("/workspace/llm-provider", json={"provider": "tamu", "api_key": KEY}).status_code == 204
+    assert store.set_calls == [
+        {"provider": "tamu", "api_key": KEY, "model": "gpt-7-luna", "chat_model": "gpt-7-luna"}
+    ]
+
+    resp = c.put("/workspace/llm-provider", json={"provider": "tamu", "api_key": KEY, "model": LUNA})
+    assert resp.status_code == 422
+    assert "gpt-7-luna, gpt-7-sol" in resp.json()["detail"]
     assert len(store.set_calls) == 1
